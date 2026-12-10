@@ -10,10 +10,6 @@ using Godot.NativeInterop;
 
 namespace Godot
 {
-    // A script's native class is found by the private static NativeName of the class of the bindings it is made from,
-    // read by reflection (InternalGetClassNativeBaseName). Kept for every class made from GodotObject, so that a build
-    // that trims the bindings, not rooting them whole, still finds it (MrJackSpade/SuperMetroidDecomp#4817).
-    [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.NonPublicFields)]
     public partial class GodotObject : IDisposable
     {
         private bool _disposed;
@@ -239,11 +235,11 @@ namespace Godot
                 return name;
             }
 
-            var field = baseType.GetField("NativeName",
-                BindingFlags.DeclaredOnly | BindingFlags.Static |
-                BindingFlags.Public | BindingFlags.NonPublic);
-
-            name = field?.GetValue(null) as StringName;
+            // A class of the bindings is named as the engine names it, or carries that name in GodotClassName: read so,
+            // not from its private NativeName field by reflection, which a build that trims the bindings leaves out
+            // (MrJackSpade/SuperMetroidDecomp#4817).
+            var renamed = (GodotClassNameAttribute?)Attribute.GetCustomAttribute(baseType, typeof(GodotClassNameAttribute), inherit: false);
+            name = new StringName(renamed?.Name ?? baseType.Name);
 
             _nativeNames[baseType] = name;
 
