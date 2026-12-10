@@ -29,8 +29,11 @@ jobs:
           python3 -m pip install --quiet scons==4.10.1
           python3 misc/scripts/install_swappy_android.py
           # BUILD_NAME marks the engine as Rebirth's in its version string, which the game's log prints first.
+          # The gridmap module is off with it: the profile leaves out GridMap, the module's one class, and Godot 4.7.2's
+          # grid_map.cpp does not compile with the 3D physics the profile leaves out (collision_visibility_mode).
           BUILD_NAME=rebirth scons -j"$(nproc)" platform=android arch=arm64 target=template_release \
-            production=yes debug_symbols=yes module_mono_enabled=yes build_profile=rebirth.gdbuild verbose=no progress=no
+            production=yes debug_symbols=yes module_mono_enabled=yes build_profile=rebirth.gdbuild \
+            module_gridmap_enabled=no verbose=no progress=no
       - name: Strip it as Godot ships it, keeping its symbols
         run: |
           set -euo pipefail
