@@ -235,11 +235,11 @@ namespace Godot
                 return name;
             }
 
-            var field = baseType.GetField("NativeName",
-                BindingFlags.DeclaredOnly | BindingFlags.Static |
-                BindingFlags.Public | BindingFlags.NonPublic);
-
-            name = field?.GetValue(null) as StringName;
+            // A class of the bindings is named as the engine names it, or carries that name in GodotClassName: read so,
+            // not from its private NativeName field by reflection, which a build that trims the bindings leaves out
+            // (MrJackSpade/SuperMetroidDecomp#4817).
+            var renamed = (GodotClassNameAttribute?)Attribute.GetCustomAttribute(baseType, typeof(GodotClassNameAttribute), inherit: false);
+            name = new StringName(renamed?.Name ?? baseType.Name);
 
             _nativeNames[baseType] = name;
 
