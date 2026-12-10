@@ -1,0 +1,54 @@
+name: Rebirth Android engine
+
+# Builds the engine Super Metroid Rebirth's Android game runs on (MrJackSpade/SuperMetroidDecomp, docs/releases.md):
+# Godot's C# Android release engine, arm64, from this branch, built as Godot builds its official one
+# (godot-build-scripts' build-android: production=yes debug_symbols=yes module_mono_enabled=yes, with Swappy), with
+# the classes and build options the game does not use left out by its build profile, rebirth.gdbuild, which the game's
+# repository writes (tools/android-engine/BuildProfile.cs, #4818). It publishes it as the pushed tag's release: the
+# engine stripped as Godot ships it, its symbols, libc++_shared.so from the same NDK, the profile, and their SHA-256
+# sums. Godot's own CI is not carried on this branch.
+on:
+  push:
+    tags: ['rebirth-*']
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Build Godot's C# Android release engine (arm64)
+        run: |
+          set -euo pipefail
+          # SCons as Godot's own CI pins it, in a Python of its own (Ubuntu's own takes no pip installs), and
+          # Swappy as Godot pins it for Android. Godot's build installs the NDK it pins through the SDK's sdkmanager.
+          python3 -m venv "$RUNNER_TEMP/python"
+          source "$RUNNER_TEMP/python/bin/activate"
+          python3 -m pip install --quiet scons==4.10.1
+          python3 misc/scripts/install_swappy_android.py
+          # BUILD_NAME marks the engine as Rebirth's in its version string, which the game's log prints first.
+          BUILD_NAME=rebirth scons -j"$(nproc)" platform=android arch=arm64 target=template_release \
+            production=yes debug_symbols=yes module_mono_enabled=yes build_profile=rebirth.gdbuild verbose=no progress=no
+      - name: Strip it as Godot ships it, keeping its symbols
+        run: |
+          set -euo pipefail
+          libs=platform/android/java/lib/libs/release/arm64-v8a
+          ndk_version="$(python3 -c 'import re; print(re.search(r"def get_ndk_version\(\):\s*return \"([^\"]+)\"", open("platform/android/detect.py").read()).group(1))')"
+          objcopy="$ANDROID_HOME/ndk/$ndk_version/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy"
+          mkdir -p out
+          "$objcopy" --only-keep-debug "$libs/libgodot_android.so" out/libgodot_android.so.debug
+          "$objcopy" --strip-all --add-gnu-debuglink=out/libgodot_android.so.debug "$libs/libgodot_android.so" out/libgodot_android.so
+          cp "$libs/libc++_shared.so" out/libc++_shared.so
+          cp rebirth.gdbuild out/rebirth.gdbuild
+          echo "$GITHUB_REF_NAME: $GITHUB_SHA, NDK $ndk_version, BUILD_NAME=rebirth" > out/BUILD.txt
+          (cd out && sha256sum libgodot_android.so libc++_shared.so rebirth.gdbuild libgodot_android.so.debug > SHA256SUMS.txt)
+          cat out/BUILD.txt out/SHA256SUMS.txt
+      - name: Publish the tag's release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "$GITHUB_REF_NAME" out/* --verify-tag --title "$GITHUB_REF_NAME" \
+            --notes "Godot's C# Android release engine (arm64) built from $GITHUB_SHA, with the classes and build options Super Metroid Rebirth does not use left out (rebirth.gdbuild). libgodot_android.so is stripped as Godot ships it; libgodot_android.so.debug holds its symbols."
