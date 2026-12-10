@@ -583,6 +583,9 @@ float godotsharp_color_get_ok_hsl_l(const Color *p_self) {
 // gdnative.h
 
 void godotsharp_method_bind_ptrcall(MethodBind *p_method_bind, Object *p_instance, const void **p_args, void *p_ret) {
+	// A C# binding holds no method where this engine, built with a build profile, left it out (#4818 of
+	// MrJackSpade/SuperMetroidDecomp): called, it ends the game saying so, not on a null pointer.
+	CRASH_COND_MSG(p_method_bind == nullptr, "C# called a method this engine was built without: its build profile left it out.");
 	p_method_bind->ptrcall(p_instance, p_args, p_ret);
 }
 
@@ -592,6 +595,7 @@ godot_variant godotsharp_method_bind_call(MethodBind *p_method_bind, Object *p_i
 
 	Variant *ret_val = (Variant *)&ret;
 
+	CRASH_COND_MSG(p_method_bind == nullptr, "C# called a method this engine was built without: its build profile left it out.");
 	*ret_val = p_method_bind->call(p_instance, (const Variant **)p_args, p_arg_count, *p_call_error);
 
 	return ret;
