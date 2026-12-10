@@ -295,24 +295,22 @@ namespace Godot
         {
             var typeSelf = (godot_string_name)type.NativeValue;
             var methodSelf = (godot_string_name)method.NativeValue;
-            IntPtr methodBind = NativeFuncs.godotsharp_method_bind_get_method(typeSelf, methodSelf);
-
-            if (methodBind == IntPtr.Zero)
-                throw new NativeMethodBindNotFoundException(type + "." + method);
-
-            return methodBind;
+            // An engine built with a build profile leaves out some methods of the classes it keeps (a Viewport's physics
+            // picking, without physics), and a class's methods are all looked up as it is first used: a method the
+            // engine lacks is told only if it is called, by the engine, which refuses a call without one
+            // (MrJackSpade/SuperMetroidDecomp#4818).
+            return NativeFuncs.godotsharp_method_bind_get_method(typeSelf, methodSelf);
         }
 
         internal static IntPtr ClassDB_get_method_with_compatibility(StringName type, StringName method, ulong hash)
         {
             var typeSelf = (godot_string_name)type.NativeValue;
             var methodSelf = (godot_string_name)method.NativeValue;
-            IntPtr methodBind = NativeFuncs.godotsharp_method_bind_get_method_with_compatibility(typeSelf, methodSelf, hash);
-
-            if (methodBind == IntPtr.Zero)
-                throw new NativeMethodBindNotFoundException(type + "." + method);
-
-            return methodBind;
+            // An engine built with a build profile leaves out some methods of the classes it keeps (a Viewport's physics
+            // picking, without physics), and a class's methods are all looked up as it is first used: a method the
+            // engine lacks is told only if it is called, by the engine, which refuses a call without one
+            // (MrJackSpade/SuperMetroidDecomp#4818).
+            return NativeFuncs.godotsharp_method_bind_get_method_with_compatibility(typeSelf, methodSelf, hash);
         }
 
         internal static unsafe delegate* unmanaged<godot_bool, IntPtr> ClassDB_get_constructor(StringName type)
