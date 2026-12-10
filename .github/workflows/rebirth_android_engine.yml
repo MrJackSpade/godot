@@ -43,7 +43,8 @@ jobs:
           mkdir -p out
           "$objcopy" --only-keep-debug "$libs/libgodot_android.so" out/libgodot_android.so.debug
           "$objcopy" --strip-all --add-gnu-debuglink=out/libgodot_android.so.debug "$libs/libgodot_android.so" out/libgodot_android.so
-          cp "$libs/libc++_shared.so" out/libc++_shared.so
+          # The NDK's C++ library, stripped as the one in Godot's own template is (1.4 MB, not the NDK's 9 MB).
+          "$objcopy" --strip-all "$libs/libc++_shared.so" out/libc++_shared.so
           cp rebirth.gdbuild out/rebirth.gdbuild
           echo "$GITHUB_REF_NAME: $GITHUB_SHA, NDK $ndk_version, BUILD_NAME=rebirth" > out/BUILD.txt
           (cd out && sha256sum libgodot_android.so libc++_shared.so rebirth.gdbuild libgodot_android.so.debug > SHA256SUMS.txt)
