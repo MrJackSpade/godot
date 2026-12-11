@@ -7,8 +7,9 @@ name: Rebirth Android engine
 # from the same NDK, and their SHA-256 sums. Godot's own CI is not carried on this branch.
 on:
   push:
-    # The desktop templates have tags of their own (rebirth_desktop_templates.yml).
-    tags: ['rebirth-*', '!rebirth-desktop-*']
+    # The desktop templates and the Gradle dependencies have releases of their own (rebirth_desktop_templates.yml,
+    # rebirth_android_gradle.yml).
+    tags: ['rebirth-*', '!rebirth-desktop-*', '!rebirth-gradle-*']
 
 permissions:
   contents: write

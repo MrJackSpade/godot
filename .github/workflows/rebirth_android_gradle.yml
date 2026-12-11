@@ -1,0 +1,116 @@
+name: Rebirth Android Gradle dependencies
+
+# Resolves, once, every Gradle dependency Super Metroid Rebirth's Android export uses (MrJackSpade/SuperMetroidDecomp,
+# docs/releases.md), and publishes them as one archive with its SHA-256, so that the game's releases build offline and
+# never ask Maven Central, whose rate limit (429) failed a release. The game's own release export is run, on the runner
+# image its release uses, from an empty Gradle home; what Gradle fetched for it, its dependencies and its own
+# distribution, is the archive. Run by hand, naming the game's commit to export and the release to publish.
+on:
+  workflow_dispatch:
+    inputs:
+      game_ref:
+        description: "The game's commit (MrJackSpade/SuperMetroidDecomp) whose Android export is run"
+        required: true
+      release:
+        description: "The release to publish: rebirth-gradle-<Godot version>-<n>"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  gradle:
+    runs-on: ubuntu-24.04
+    env:
+      GODOT_RELEASE: 4.7.2-stable
+      GODOT_TEMPLATES: 4.7.2.stable.mono
+      GAME_REF: ${{ inputs.game_ref }}
+      RELEASE: ${{ inputs.release }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: MrJackSpade/SuperMetroidDecomp
+          ref: ${{ inputs.game_ref }}
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: '10.0.405'
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Fetch the Godot editor and its export templates
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE" =~ ^rebirth-gradle-[0-9.]+-[0-9]+$ ]] || { echo "The release is named rebirth-gradle-<Godot version>-<n>, not $RELEASE." >&2; exit 1; }
+          [ ! -e ~/.gradle ] || { echo "The Gradle home is not empty: what the export fetches could not be told apart." >&2; exit 1; }
+          mkdir -p "$RUNNER_TEMP/download" && cd "$RUNNER_TEMP/download"
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}"
+          editor="Godot_v${GODOT_RELEASE}_mono_linux_x86_64.zip"
+          templates="Godot_v${GODOT_RELEASE}_mono_export_templates.tpz"
+          for file in "$editor" "$templates" SHA512-SUMS.txt; do
+            curl --fail --silent --show-error --location --retry 6 --output "$file" "$base/$file"
+          done
+          grep -F -e "  $editor" -e "  $templates" SHA512-SUMS.txt > wanted.txt
+          [ "$(wc -l < wanted.txt)" = 2 ]
+          sha512sum --check wanted.txt
+          unzip -q "$editor" -d "$RUNNER_TEMP/godot"
+          unzip -q "$templates" -d "$RUNNER_TEMP/templates"
+          mkdir -p ~/.local/share/godot/export_templates ~/.config/godot
+          mv "$RUNNER_TEMP/templates/templates" ~/.local/share/godot/export_templates/"$GODOT_TEMPLATES"
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' \
+            "$JAVA_HOME" "$ANDROID_HOME" > ~/.config/godot/editor_settings-4.7.tres
+          godot="$(find "$RUNNER_TEMP/godot" -type f -name 'Godot_v*_mono_linux.x86_64')"
+          [ -x "$godot" ]
+          echo "GODOT=$godot" >> "$GITHUB_ENV"
+      - name: Build the game and import the project
+        run: |
+          set -euo pipefail
+          dotnet build godot/Engine.csproj --configuration Debug --nologo
+          "$GODOT" --headless --path godot --import
+      - name: Export the game for Android from an empty Gradle home
+        run: |
+          set -euo pipefail
+          # Gradle logs at info, naming each download, and tries a refused one again six times, waiting from 5 s and
+          # twice as long each time, as a rate limit asks. These settings are not packed: the archive is what was fetched.
+          mkdir -p ~/.gradle
+          printf 'org.gradle.logging.level=info\nsystemProp.org.gradle.internal.repository.max.retries=6\nsystemProp.org.gradle.internal.repository.initial.backoff=5000\n' > ~/.gradle/gradle.properties
+          python tools/release.py prepare-android-template \
+            ~/.local/share/godot/export_templates/"$GODOT_TEMPLATES"/android_source.zip out/engine
+          ndk_bin="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          [ -x "$ndk_bin/clang" ]
+          export PATH="$ndk_bin:$PATH"
+          # Godot holds Gradle's output until the build ends: the daemon's own log is followed into this step meanwhile,
+          # all but its DEBUG lines, each marked [gradle], so that a download waited out shows as it happens.
+          started="$(date +%s)"
+          setsid bash -c '
+            while :; do
+              log="$(find ~/.gradle/daemon -name "daemon-*.out.log" -newermt "@$0" 2>/dev/null | head -n 1)"
+              [ -n "$log" ] && break
+              sleep 2
+            done
+            tail -n +1 -F "$log" | grep --line-buffered -v "\[DEBUG\]" | sed -u "s/^/[gradle] /"
+          ' "$started" &
+          follower=$!
+          trap 'kill -- -"$follower" 2>/dev/null || true' EXIT
+          mkdir -p out/apk
+          "$GODOT" --headless --path godot --install-android-build-template --export-release "Android" "$PWD/out/apk/unsigned.apk"
+          [ -s out/apk/unsigned.apk ]
+      - name: Pack what Gradle fetched
+        run: |
+          set -euo pipefail
+          # The daemon is stopped first, so that nothing it holds is packed half written.
+          (cd godot/android/build && sh ./gradlew --stop)
+          mkdir -p out/release
+          # Gradle's downloaded dependencies and its own distribution; not its locks, its daemon's logs or its settings.
+          tar --create --gzip --file out/release/android-gradle.tar.gz --directory ~/.gradle \
+            --exclude='*.lock' --exclude='gc.properties' caches/modules-2 wrapper/dists
+          echo "$RELEASE: $GODOT_RELEASE's Android build template, the game's export at MrJackSpade/SuperMetroidDecomp $GAME_REF ($(git rev-parse HEAD))" > out/release/BUILD.txt
+          (cd out/release && sha256sum android-gradle.tar.gz > SHA256SUMS.txt)
+          cat out/release/BUILD.txt out/release/SHA256SUMS.txt
+          ls -la out/release
+      - name: Publish the release
+        run: |
+          set -euo pipefail
+          gh release create "$RELEASE" out/release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$RELEASE" \
+            --notes "Every Gradle dependency of Super Metroid Rebirth's Android export, and Gradle's own distribution, as fetched for $GODOT_RELEASE's build template by the game's export at $GAME_REF, from an empty Gradle home. The game's release unpacks it into the Gradle home and builds offline."
