@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       game_ref:
-        description: "The game's commit (MrJackSpade/SuperMetroidDecomp) whose Android export is run"
+        description: "The game's commit (MrJackSpade/SuperMetroidDecomp) whose Android export is run, its whole SHA"
         required: true
       release:
         description: "The release to publish: rebirth-gradle-<Godot version>-<n>"
@@ -28,6 +28,12 @@ jobs:
       RELEASE: ${{ inputs.release }}
       GH_TOKEN: ${{ github.token }}
     steps:
+      - name: Check what was asked for
+        run: |
+          set -euo pipefail
+          # checkout reads a shortened SHA as a branch's name; the inputs are checked before anything is fetched.
+          [[ "$GAME_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "game_ref is a commit's whole SHA, 40 hex digits, not $GAME_REF." >&2; exit 1; }
+          [[ "$RELEASE" =~ ^rebirth-gradle-[0-9.]+-[0-9]+$ ]] || { echo "The release is named rebirth-gradle-<Godot version>-<n>, not $RELEASE." >&2; exit 1; }
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: MrJackSpade/SuperMetroidDecomp
@@ -42,7 +48,6 @@ jobs:
       - name: Fetch the Godot editor and its export templates
         run: |
           set -euo pipefail
-          [[ "$RELEASE" =~ ^rebirth-gradle-[0-9.]+-[0-9]+$ ]] || { echo "The release is named rebirth-gradle-<Godot version>-<n>, not $RELEASE." >&2; exit 1; }
           [ ! -e ~/.gradle ] || { echo "The Gradle home is not empty: what the export fetches could not be told apart." >&2; exit 1; }
           mkdir -p "$RUNNER_TEMP/download" && cd "$RUNNER_TEMP/download"
           base="https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}"
