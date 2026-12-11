@@ -625,7 +625,11 @@ void DisplayServerWindows::_thread_fd_monitor(void *p_ud) {
 	wc.lpszClassName = L"Engine File Dialog";
 	RegisterClassW(&wc);
 
-	HWND hwnd_dialog = CreateWindowExW(WS_EX_APPWINDOW, L"Engine File Dialog", L"", WS_OVERLAPPEDWINDOW, x, y, w, h, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
+	// Rebirth: the dialog is modal to the window that opened it, as a Windows dialog is. The hidden window it is shown
+	// over is owned by that window, so that the dialog is held above it and brought forward with it; the window itself
+	// is disabled while the dialog is open (file_dialog_show, process_events). Owned by no window, the dialog was held
+	// above none, and could open unseen behind the game's window or any other.
+	HWND hwnd_dialog = CreateWindowExW(WS_EX_APPWINDOW, L"Engine File Dialog", L"", WS_OVERLAPPEDWINDOW, x, y, w, h, fd->hwnd_owner, nullptr, GetModuleHandle(nullptr), nullptr);
 	if (hwnd_dialog) {
 		{
 			MutexLock lock(ds->file_dialog_mutex);
@@ -920,6 +924,12 @@ Error DisplayServerWindows::_file_dialog_with_options_show(const String &p_title
 	fd->options_in_cb = p_options_in_cb;
 	fd->finished.clear();
 	fd->close_requested.clear();
+
+	// Rebirth: the window that opened the dialog takes no input until the dialog is answered, as a modal dialog's
+	// owner does. It is disabled and enabled again on this, the main, thread, which its messages are handled on.
+	if (fd->hwnd_owner) {
+		EnableWindow(fd->hwnd_owner, FALSE);
+	}
 
 	fd->listener_thread.start(DisplayServerWindows::_thread_fd_monitor, fd);
 
@@ -4516,6 +4526,18 @@ void DisplayServerWindows::process_events() {
 		}
 	}
 	for (List<FileDialogData *>::Element *E : to_remove) {
+		// Rebirth: the dialog answered, the window that opened it takes input again, unless another dialog it opened is
+		// still open.
+		HWND owner = E->get()->hwnd_owner;
+		bool still_modal = false;
+		for (const FileDialogData *other : file_dialogs) {
+			if (other != E->get() && other->hwnd_owner == owner && !other->finished.is_set()) {
+				still_modal = true;
+			}
+		}
+		if (owner && !still_modal) {
+			EnableWindow(owner, TRUE);
+		}
 		memdelete(E->get());
 		E->erase();
 	}
