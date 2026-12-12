@@ -2,8 +2,9 @@ name: Rebirth desktop templates
 
 # Builds the engine Super Metroid Rebirth's Windows game runs on (MrJackSpade/SuperMetroidDecomp, docs/releases.md):
 # Godot's C# Windows release export template, x86_64, from this branch, built as Godot builds its official one
-# (production=yes module_mono_enabled=yes, with AccessKit), without Direct3D 12, which the game's Compatibility renderer
-# never uses, and publishes it as the pushed tag's release with its SHA-256. The game's own Windows build is compiled
+# (production=yes module_mono_enabled=yes, with AccessKit, ANGLE, Direct3D 12 and WinRT, each fetched as Godot's own CI
+# fetches it), and publishes it as the pushed tag's release with its SHA-256. The game offers every renderer the
+# official template carries: OpenGL, Direct3D 11 through ANGLE, Vulkan and Direct3D 12. The game's own Windows build is compiled
 # ahead of time (NativeAOT) against it. Godot's own CI is not carried on this branch.
 on:
   push:
@@ -21,15 +22,23 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          # SCons as Godot's own CI pins it, and AccessKit, the screen reader driver, as Godot's own build fetches it.
+          # SCons as Godot's own CI pins it, and what Godot's own build fetches: AccessKit, the screen reader driver;
+          # ANGLE, which draws OpenGL with Direct3D 11; Direct3D 12's SDK; and WinRT. Godot's build leaves out quietly
+          # what it does not find, so a fetch that fails fails the build.
           python -m pip install --quiet scons==4.10.1
           if ($LASTEXITCODE) { throw "pip failed with $LASTEXITCODE" }
           python misc/scripts/install_accesskit.py
           if ($LASTEXITCODE) { throw "install_accesskit failed with $LASTEXITCODE" }
+          python misc/scripts/install_angle.py
+          if ($LASTEXITCODE) { throw "install_angle failed with $LASTEXITCODE" }
+          python misc/scripts/install_d3d12_sdk_windows.py
+          if ($LASTEXITCODE) { throw "install_d3d12_sdk_windows failed with $LASTEXITCODE" }
+          python misc/scripts/install_winrt.py
+          if ($LASTEXITCODE) { throw "install_winrt failed with $LASTEXITCODE" }
           # BUILD_NAME marks the engine as Rebirth's in its version string, which the game's log prints first.
           $env:BUILD_NAME = 'rebirth'
           python -m SCons -j $env:NUMBER_OF_PROCESSORS platform=windows arch=x86_64 target=template_release `
-            production=yes module_mono_enabled=yes d3d12=no verbose=no progress=no
+            production=yes module_mono_enabled=yes angle=yes d3d12=yes verbose=no progress=no
           if ($LASTEXITCODE) { throw "scons failed with $LASTEXITCODE" }
       - name: Name it as an export template is named
         shell: pwsh
@@ -37,7 +46,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force out | Out-Null
           Copy-Item bin/godot.windows.template_release.x86_64.mono.exe out/windows_release_x86_64.exe
-          "$env:GITHUB_REF_NAME`: $env:GITHUB_SHA, BUILD_NAME=rebirth, d3d12=no" | Set-Content out/BUILD.txt
+          "$env:GITHUB_REF_NAME`: $env:GITHUB_SHA, BUILD_NAME=rebirth, angle=yes d3d12=yes" | Set-Content out/BUILD.txt
           Push-Location out
           (Get-FileHash -Algorithm SHA256 windows_release_x86_64.exe).Hash.ToLowerInvariant() + '  windows_release_x86_64.exe' | Set-Content SHA256SUMS.txt
           Pop-Location
@@ -49,5 +58,5 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           gh release create $env:GITHUB_REF_NAME (Get-ChildItem out).FullName --verify-tag --title $env:GITHUB_REF_NAME `
-            --notes "Godot's C# Windows release export template (x86_64) built from $env:GITHUB_SHA, with Super Metroid Rebirth's fixes on this branch: the native file dialog is modal to the window that opened it."
+            --notes "Godot's C# Windows release export template (x86_64) built from $env:GITHUB_SHA, with ANGLE and Direct3D 12 as Godot's official one, and Super Metroid Rebirth's fixes on this branch: the native file dialog is modal to the window that opened it."
           if ($LASTEXITCODE) { throw "gh release create failed with $LASTEXITCODE" }
