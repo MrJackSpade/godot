@@ -116,6 +116,14 @@ void RasterizerGLES3::begin_frame(double frame_step) {
 	//scene->iteration();
 }
 
+void RasterizerGLES3::lose_context(const String &p_sign) {
+	if (context_lost) {
+		return;
+	}
+	context_lost = true;
+	ERR_PRINT(vformat("The OpenGL context is lost, with everything in it: %s. Nothing more is drawn.", p_sign));
+}
+
 void RasterizerGLES3::end_frame(bool p_swap_buffers) {
 	GLES3::Utilities *utils = GLES3::Utilities::get_singleton();
 	utils->capture_timestamps_end();

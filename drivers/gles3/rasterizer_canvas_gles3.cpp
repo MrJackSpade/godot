@@ -36,6 +36,7 @@
 #include "core/config/project_settings.h"
 #include "core/math/geometry_2d.h"
 #include "core/math/transform_interpolator.h"
+#include "drivers/gles3/rasterizer_gles3.h"
 #include "drivers/gles3/rasterizer_util_gles3.h"
 #include "drivers/gles3/storage/config.h"
 #include "drivers/gles3/storage/mesh_storage.h"
@@ -296,10 +297,7 @@ void RasterizerCanvasGLES3::canvas_render_items(RID p_to_render_target, Item *p_
 #ifdef WEB_ENABLED
 		glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(LightUniform) * light_count, state.light_uniforms);
 #else
-		// On Desktop and mobile we map the memory without synchronizing for maximum speed.
-		void *ubo = glMapBufferRange(GL_UNIFORM_BUFFER, 0, sizeof(LightUniform) * light_count, GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
-		memcpy(ubo, state.light_uniforms, sizeof(LightUniform) * light_count);
-		glUnmapBuffer(GL_UNIFORM_BUFFER);
+		_write_mapped(GL_UNIFORM_BUFFER, 0, sizeof(LightUniform) * light_count, state.light_uniforms);
 #endif
 
 		GLuint texture_atlas = texture_storage->texture_atlas_get_texture();
@@ -671,10 +669,7 @@ void RasterizerCanvasGLES3::_render_items(RID p_to_render_target, int p_item_cou
 #ifdef WEB_ENABLED
 	glBufferSubData(GL_ARRAY_BUFFER, state.last_item_index * sizeof(InstanceData), sizeof(InstanceData) * index, state.instance_data_array);
 #else
-	// On Desktop and mobile we map the memory without synchronizing for maximum speed.
-	void *buffer = glMapBufferRange(GL_ARRAY_BUFFER, state.last_item_index * sizeof(InstanceData), index * sizeof(InstanceData), GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
-	memcpy(buffer, state.instance_data_array, index * sizeof(InstanceData));
-	glUnmapBuffer(GL_ARRAY_BUFFER);
+	_write_mapped(GL_ARRAY_BUFFER, state.last_item_index * sizeof(InstanceData), index * sizeof(InstanceData), state.instance_data_array);
 #endif
 
 	glDisable(GL_SCISSOR_TEST);
@@ -1554,10 +1549,7 @@ void RasterizerCanvasGLES3::_add_to_batch(uint32_t &r_index, bool &r_batch_broke
 #ifdef WEB_ENABLED
 		glBufferSubData(GL_ARRAY_BUFFER, state.last_item_index * sizeof(InstanceData), sizeof(InstanceData) * r_index, state.instance_data_array);
 #else
-		// On Desktop and mobile we map the memory without synchronizing for maximum speed.
-		void *buffer = glMapBufferRange(GL_ARRAY_BUFFER, state.last_item_index * sizeof(InstanceData), r_index * sizeof(InstanceData), GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
-		memcpy(buffer, state.instance_data_array, r_index * sizeof(InstanceData));
-		glUnmapBuffer(GL_ARRAY_BUFFER);
+		_write_mapped(GL_ARRAY_BUFFER, state.last_item_index * sizeof(InstanceData), r_index * sizeof(InstanceData), state.instance_data_array);
 #endif
 		_allocate_instance_buffer();
 		r_index = 0;
@@ -2613,6 +2605,24 @@ void RasterizerCanvasGLES3::_allocate_instance_data_buffer() {
 	glBindBuffer(GL_ARRAY_BUFFER, 0);
 	glBindBuffer(GL_UNIFORM_BUFFER, 0);
 }
+#ifndef WEB_ENABLED
+// On Desktop and mobile we map the memory without synchronizing for maximum speed.
+void RasterizerCanvasGLES3::_write_mapped(GLenum p_target, GLintptr p_offset, GLsizeiptr p_size, const void *p_data) {
+	void *mapped = glMapBufferRange(p_target, p_offset, p_size, GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
+	if (mapped == nullptr) {
+		// OpenGL refuses a map only with an error. Refused with none, the driver has lost the context and everything in
+		// it, and says so in nothing else: an Adreno A12 does this drawing the heaviest RetroArch filters, even in a
+		// context made to report a reset (SuperMetroidDecomp #4934). The rendering server stops drawing as the frame ends.
+		GLenum error = glGetError();
+		CRASH_COND_MSG(error != GL_NO_ERROR, vformat("glMapBufferRange refused %d bytes of a canvas buffer: GL error 0x%x.", (int64_t)p_size, error));
+		RasterizerGLES3::get_singleton()->lose_context(vformat("glMapBufferRange refused %d bytes of a canvas buffer with no error", (int64_t)p_size));
+		return;
+	}
+	memcpy(mapped, p_data, p_size);
+	glUnmapBuffer(p_target);
+}
+#endif
+
 void RasterizerCanvasGLES3::_allocate_instance_buffer() {
 	state.current_instance_buffer_index++;
 

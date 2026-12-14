@@ -74,6 +74,10 @@ void RenderingServerDefault::request_frame_drawn_callback(const Callable &p_call
 }
 
 void RenderingServerDefault::_draw(bool p_swap_buffers, double frame_step) {
+	if (context_lost) {
+		return;
+	}
+
 	GodotProfileZoneGroupedFirst(_profile_zone, "rasterizer->begin_frame");
 	RSG::rasterizer->begin_frame(frame_step);
 
@@ -113,6 +117,18 @@ void RenderingServerDefault::_draw(bool p_swap_buffers, double frame_step) {
 
 	GodotProfileZoneGrouped(_profile_zone, "rasterizer->end_frame");
 	RSG::rasterizer->end_frame(p_swap_buffers);
+
+	// The context was lost in the frame: nothing more is drawn, and the game hears of it before the frame is shown
+	// (SuperMetroidDecomp #4934).
+	if (RSG::rasterizer->is_context_lost()) {
+		context_lost = true;
+		if (create_thread) {
+			callable_mp(this, &RenderingServerDefault::_emit_context_lost).call_deferred();
+		} else {
+			_emit_context_lost();
+		}
+		return;
+	}
 
 #ifndef XR_DISABLED
 	if (xr_server != nullptr) {
@@ -210,6 +226,10 @@ void RenderingServerDefault::_draw(bool p_swap_buffers, double frame_step) {
 
 	GodotProfileZoneGrouped(_profile_zone, "memory_info");
 	RSG::utilities->update_memory_info();
+}
+
+void RenderingServerDefault::_emit_context_lost() {
+	emit_signal(SNAME("context_lost"));
 }
 
 void RenderingServerDefault::_run_post_draw_steps() {

@@ -90,6 +90,10 @@ class RenderingServerDefault : public RenderingServer {
 
 	void _draw(bool p_swap_buffers, double frame_step);
 	void _run_post_draw_steps();
+
+	// The rendering context is lost with everything in it, and nothing more is drawn (SuperMetroidDecomp #4934).
+	bool context_lost = false;
+	void _emit_context_lost();
 	void _init();
 	void _finish();
 

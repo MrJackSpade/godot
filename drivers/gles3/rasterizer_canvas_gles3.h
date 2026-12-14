@@ -381,6 +381,9 @@ public:
 	void _add_to_batch(uint32_t &r_index, bool &r_batch_broken);
 	void _allocate_instance_data_buffer();
 	void _allocate_instance_buffer();
+#ifndef WEB_ENABLED
+	static void _write_mapped(GLenum p_target, GLintptr p_offset, GLsizeiptr p_size, const void *p_data);
+#endif
 	void _enable_attributes(uint32_t p_start, bool p_primitive, uint32_t p_rate = 1);
 
 	void set_time(double p_time);

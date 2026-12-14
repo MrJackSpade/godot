@@ -57,6 +57,9 @@ private:
 
 	double time_total = 0.0;
 
+	// Whether the driver lost the context, and everything in it, with no word of it (SuperMetroidDecomp #4934).
+	bool context_lost = false;
+
 #ifdef WINDOWS_ENABLED
 	static bool screen_flipped_y;
 #endif
@@ -102,6 +105,8 @@ public:
 	void blit_render_targets_to_screen(DisplayServerEnums::WindowID p_screen, const RenderingServerTypes::BlitToScreen *p_render_targets, int p_amount);
 
 	bool is_opengl() { return true; }
+	bool is_context_lost() { return context_lost; }
+	void lose_context(const String &p_sign);
 	void gl_end_frame(bool p_swap_buffers);
 	void end_frame(bool p_swap_buffers);
 

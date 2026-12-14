@@ -82,6 +82,9 @@ public:
 	virtual void blit_render_targets_to_screen(DisplayServerEnums::WindowID p_screen, const RenderingServerTypes::BlitToScreen *p_render_targets, int p_amount) = 0;
 
 	virtual bool is_opengl() = 0;
+	// Whether the rendering context is lost with everything in it, which only the OpenGL renderer learns of
+	// (SuperMetroidDecomp #4934).
+	virtual bool is_context_lost() { return false; }
 	virtual void gl_end_frame(bool p_swap_buffers) = 0;
 	virtual void end_frame(bool p_present) = 0;
 	virtual void finalize() = 0;
