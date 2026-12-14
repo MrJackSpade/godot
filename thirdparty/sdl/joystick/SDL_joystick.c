@@ -2200,7 +2200,8 @@ bool SDL_IsJoystickBeingAdded(void)
 
 void SDL_PrivateJoystickForceRecentering(SDL_Joystick *joystick)
 {
-    Uint8 i, j;
+    // Counted as int: a joystick may have 256 buttons or more, past which a Uint8 never ends the loop (SDL #15304).
+    int i, j;
     Uint64 timestamp = SDL_GetTicksNS();
 
     SDL_AssertJoysticksLocked();
