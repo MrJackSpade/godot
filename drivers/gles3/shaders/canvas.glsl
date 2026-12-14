@@ -330,13 +330,14 @@ flat in uvec4 varying_G;
 #define read_draw_data_lights varying_G
 
 #ifndef DISABLE_LIGHTING
-uniform sampler2D atlas_texture; //texunit:-2
-uniform sampler2D shadow_atlas_texture; //texunit:-3
+uniform sampler2D atlas_texture; //texunit:1
+uniform sampler2D shadow_atlas_texture; //texunit:2
 #endif // DISABLE_LIGHTING
-uniform sampler2D color_buffer; //texunit:-4
-uniform sampler2D sdf_texture; //texunit:-5
-uniform sampler2D normal_texture; //texunit:-6
-uniform sampler2D specular_texture; //texunit:-7
+uniform sampler2D color_buffer; //texunit:3
+uniform sampler2D sdf_texture; //texunit:4
+uniform sampler2D normal_texture; //texunit:5
+uniform sampler2D specular_texture; //texunit:6
+// These units are RasterizerCanvasGLES3::TextureUnit's; a material's textures start at TEXTURE_UNIT_MATERIAL_FIRST.
 
 uniform sampler2D color_texture; //texunit:0
 
