@@ -8,7 +8,7 @@ name: Rebirth desktop templates
 # ahead of time (NativeAOT) against it. Godot's own CI is not carried on this branch.
 on:
   push:
-    tags: ['rebirth-desktop-*']
+    tags: ['rebirth-*-windows-template-*']
 
 permissions:
   contents: write
