@@ -39,6 +39,23 @@
 #include "servers/rendering/rendering_server_enums.h"
 
 class RasterizerCanvasGLES3 : public RendererCanvasRender {
+public:
+	// The texture units of the canvas shader (canvas.glsl's texunit comments). Godot's own textures take the
+	// lowest units and a material's textures follow them. They used to be counted down from the top of
+	// GL_MAX_TEXTURE_IMAGE_UNITS while a material's counted up from 1, so on a GPU with 16 a material of nine
+	// textures or more read Godot's default normal and specular maps in place of its own.
+	enum TextureUnit {
+		TEXTURE_UNIT_COLOR = 0,
+		TEXTURE_UNIT_ATLAS = 1,
+		TEXTURE_UNIT_SHADOW_ATLAS = 2,
+		TEXTURE_UNIT_COLOR_BUFFER = 3,
+		TEXTURE_UNIT_SDF = 4,
+		TEXTURE_UNIT_NORMAL = 5,
+		TEXTURE_UNIT_SPECULAR = 6,
+		TEXTURE_UNIT_MATERIAL_FIRST = 7,
+	};
+
+private:
 	static RasterizerCanvasGLES3 *singleton;
 
 	_FORCE_INLINE_ void _update_transform_2d_to_mat2x4(const Transform2D &p_transform, float *p_mat2x4);

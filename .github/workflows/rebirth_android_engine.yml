@@ -9,7 +9,7 @@ name: Rebirth Android engine
 # sums. Godot's own CI is not carried on this branch.
 on:
   push:
-    tags: ['rebirth-*']
+    tags: ['rebirth-*-android-engine-*']
 
 permissions:
   contents: write
