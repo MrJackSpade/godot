@@ -1,9 +1,9 @@
 name: Rebirth Linux template
 
 # Builds the engine Super Metroid Rebirth's Linux game runs on (MrJackSpade/SuperMetroidDecomp, docs/releases.md):
-# Godot's C# Linux release export template, x86_64, from this branch, built as Godot builds its official one
-# (production=yes module_mono_enabled=yes, with AccessKit), against glibc 2.28 as the official one is, in the manylinux
-# 2.28 image, so it runs wherever the official template does; and publishes it as the pushed tag's release with its
+# Godot's C# Linux release export templates, x86_64 and arm64, from this branch, each built on a runner of its own kind as
+# Godot builds its official one (production=yes module_mono_enabled=yes, with AccessKit), against glibc 2.28 as the
+# official one is, in the manylinux 2.28 image, so it runs wherever the official template does; and publishes both as the pushed tag's release with their
 # SHA-256. Its fix over the official one: SDL lets go of a removed controller (SuperMetroidDecomp #4754, #4946). Godot's
 # own CI is not carried on this branch.
 on:
@@ -15,11 +15,16 @@ permissions:
 
 jobs:
   linux:
-    runs-on: ubuntu-24.04
-    container: quay.io/pypa/manylinux_2_28_x86_64
+    strategy:
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04, image: manylinux_2_28_x86_64 }
+          - { arch: arm64, runner: ubuntu-24.04-arm, image: manylinux_2_28_aarch64 }
+    runs-on: ${{ matrix.runner }}
+    container: quay.io/pypa/${{ matrix.image }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Build Godot's C# Linux release template (x86_64)
+      - name: Build Godot's C# Linux release template (${{ matrix.arch }})
         shell: bash
         run: |
           set -euo pipefail
@@ -30,21 +35,21 @@ jobs:
           python3.12 misc/scripts/install_accesskit.py
           # BUILD_NAME marks the engine as Rebirth's in its version string, which the game's log prints first.
           export BUILD_NAME=rebirth
-          python3.12 -m SCons -j "$(nproc)" platform=linuxbsd arch=x86_64 target=template_release \
+          python3.12 -m SCons -j "$(nproc)" platform=linuxbsd arch=${{ matrix.arch }} target=template_release \
             production=yes module_mono_enabled=yes verbose=no progress=no
       - name: Name it as an export template is named
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p out
-          cp bin/godot.linuxbsd.template_release.x86_64.mono out/linux_release.x86_64
-          newest_glibc="$(objdump -T out/linux_release.x86_64 | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -n 1)"
-          echo "$GITHUB_REF_NAME: $GITHUB_SHA, BUILD_NAME=rebirth, needs $newest_glibc" > out/BUILD.txt
-          (cd out && sha256sum linux_release.x86_64 > SHA256SUMS.txt)
-          cat out/BUILD.txt out/SHA256SUMS.txt
+          cp bin/godot.linuxbsd.template_release.${{ matrix.arch }}.mono out/linux_release.${{ matrix.arch }}
+          newest_glibc="$(objdump -T out/linux_release.${{ matrix.arch }} | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -n 1)"
+          echo "$GITHUB_REF_NAME: $GITHUB_SHA, BUILD_NAME=rebirth, needs $newest_glibc" > out/BUILD-${{ matrix.arch }}.txt
+          (cd out && sha256sum linux_release.${{ matrix.arch }} > SHA256SUMS-${{ matrix.arch }}.txt)
+          cat out/BUILD-*.txt out/SHA256SUMS-*.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: linux-template
+          name: linux-template-${{ matrix.arch }}
           path: out
           if-no-files-found: error
 
@@ -54,7 +59,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: linux-template
+          pattern: linux-template-*
+          merge-multiple: true
           path: out
       - name: Publish the tag's release
         shell: bash
@@ -63,4 +69,4 @@ jobs:
         run: |
           set -euo pipefail
           gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" \
-            --notes "Godot's C# Linux release export template (x86_64) built from $GITHUB_SHA against glibc 2.28, as Godot's official one, with Super Metroid Rebirth's fixes on this branch: SDL lets go of a removed controller with 256 buttons or more."
+            --notes "Godot's C# Linux release export templates (x86_64 and arm64) built from $GITHUB_SHA against glibc 2.28, as Godot's official ones, with Super Metroid Rebirth's fixes on this branch: SDL lets go of a removed controller with 256 buttons or more."
