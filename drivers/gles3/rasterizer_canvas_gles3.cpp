@@ -297,7 +297,7 @@ void RasterizerCanvasGLES3::canvas_render_items(RID p_to_render_target, Item *p_
 #ifdef WEB_ENABLED
 		glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(LightUniform) * light_count, state.light_uniforms);
 #else
-		_write_mapped(GL_UNIFORM_BUFFER, 0, sizeof(LightUniform) * light_count, state.light_uniforms);
+		_write_buffer(GL_UNIFORM_BUFFER, 0, sizeof(LightUniform) * light_count, state.light_uniforms);
 #endif
 
 		GLuint texture_atlas = texture_storage->texture_atlas_get_texture();
@@ -669,7 +669,7 @@ void RasterizerCanvasGLES3::_render_items(RID p_to_render_target, int p_item_cou
 #ifdef WEB_ENABLED
 	glBufferSubData(GL_ARRAY_BUFFER, state.last_item_index * sizeof(InstanceData), sizeof(InstanceData) * index, state.instance_data_array);
 #else
-	_write_mapped(GL_ARRAY_BUFFER, state.last_item_index * sizeof(InstanceData), index * sizeof(InstanceData), state.instance_data_array);
+	_write_buffer(GL_ARRAY_BUFFER, state.last_item_index * sizeof(InstanceData), index * sizeof(InstanceData), state.instance_data_array);
 #endif
 
 	glDisable(GL_SCISSOR_TEST);
@@ -1549,7 +1549,7 @@ void RasterizerCanvasGLES3::_add_to_batch(uint32_t &r_index, bool &r_batch_broke
 #ifdef WEB_ENABLED
 		glBufferSubData(GL_ARRAY_BUFFER, state.last_item_index * sizeof(InstanceData), sizeof(InstanceData) * r_index, state.instance_data_array);
 #else
-		_write_mapped(GL_ARRAY_BUFFER, state.last_item_index * sizeof(InstanceData), r_index * sizeof(InstanceData), state.instance_data_array);
+		_write_buffer(GL_ARRAY_BUFFER, state.last_item_index * sizeof(InstanceData), r_index * sizeof(InstanceData), state.instance_data_array);
 #endif
 		_allocate_instance_buffer();
 		r_index = 0;
@@ -2607,7 +2607,13 @@ void RasterizerCanvasGLES3::_allocate_instance_data_buffer() {
 }
 #ifndef WEB_ENABLED
 // On Desktop and mobile we map the memory without synchronizing for maximum speed.
-void RasterizerCanvasGLES3::_write_mapped(GLenum p_target, GLintptr p_offset, GLsizeiptr p_size, const void *p_data) {
+void RasterizerCanvasGLES3::_write_buffer(GLenum p_target, GLintptr p_offset, GLsizeiptr p_size, const void *p_data) {
+	if (GLES3::Config::get_singleton()->disable_unsynchronized_canvas_maps) {
+		// A Moto G56's PowerVR BXM-8-256 shows items as they were some frames before, and leaves some out, as if what is
+		// written through such a map did not always reach the GPU (SuperMetroidDecomp #4898).
+		glBufferSubData(p_target, p_offset, p_size, p_data);
+		return;
+	}
 	void *mapped = glMapBufferRange(p_target, p_offset, p_size, GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
 	if (mapped == nullptr) {
 		// OpenGL refuses a map only with an error. Refused with none, the driver has lost the context and everything in

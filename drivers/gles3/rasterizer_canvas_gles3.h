@@ -382,7 +382,7 @@ public:
 	void _allocate_instance_data_buffer();
 	void _allocate_instance_buffer();
 #ifndef WEB_ENABLED
-	static void _write_mapped(GLenum p_target, GLintptr p_offset, GLsizeiptr p_size, const void *p_data);
+	static void _write_buffer(GLenum p_target, GLintptr p_offset, GLsizeiptr p_size, const void *p_data);
 #endif
 	void _enable_attributes(uint32_t p_start, bool p_primitive, uint32_t p_rate = 1);
 

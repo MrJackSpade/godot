@@ -245,6 +245,7 @@ Config::Config() {
 		}
 	} else if (rendering_device_name.contains("PowerVR")) {
 		disable_transform_feedback_shader_cache = true;
+		disable_unsynchronized_canvas_maps = true;
 	}
 
 	if (OS::get_singleton()->get_current_rendering_driver_name() == "opengl3_angle") {

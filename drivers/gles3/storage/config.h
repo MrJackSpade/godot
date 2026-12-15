@@ -106,6 +106,9 @@ public:
 	// PowerVR GE 8320 workaround.
 	bool disable_transform_feedback_shader_cache = false;
 
+	// PowerVR: the canvas buffers are copied with glBufferSubData, not mapped unsynchronized (SuperMetroidDecomp #4898).
+	bool disable_unsynchronized_canvas_maps = false;
+
 	// ANGLE shader workaround.
 	bool polyfill_half2float = true;
 
