@@ -157,6 +157,11 @@ const PackedStringArray ProjectSettings::_trim_to_supported_features(const Packe
 String ProjectSettings::localize_path(const String &p_path) const {
 	String path = p_path.simplify_path();
 
+	const String in_resource_folder = localize_resource_folder_path(path);
+	if (!in_resource_folder.is_empty()) {
+		return in_resource_folder;
+	}
+
 	if (resource_path.is_empty() || (path.is_absolute_path() && !path.begins_with(resource_path))) {
 		return path;
 	}
@@ -263,14 +268,88 @@ void ProjectSettings::add_hidden_prefix(const String &p_prefix) {
 	hidden_prefixes.push_back(p_prefix);
 }
 
+String ProjectSettings::get_resource_folder_path(const String &p_path) const {
+	if (resource_folders.is_empty() || !p_path.begins_with("res://")) {
+		return String();
+	}
+
+	const String within = p_path.substr(6);
+	const int slash = within.find_char('/');
+	const String *folder = resource_folders.getptr(slash == -1 ? within : within.substr(0, slash));
+	if (folder == nullptr) {
+		return String();
+	}
+	return slash == -1 ? *folder : folder->path_join(within.substr(slash + 1));
+}
+
+String ProjectSettings::localize_resource_folder_path(const String &p_path) const {
+	if (resource_folders.is_empty()) {
+		return String();
+	}
+
+	const String path = p_path.replace_char('\\', '/');
+	for (const KeyValue<String, String> &folder : resource_folders) {
+		if (path == folder.value) {
+			return "res://" + folder.key;
+		}
+		// The folder's own path, ended with '/', so that a folder whose name merely begins with it is not taken for it.
+		if (path.begins_with(folder.value.path_join(""))) {
+			return "res://" + folder.key + path.substr(folder.value.length());
+		}
+	}
+	return String();
+}
+
+Vector<String> ProjectSettings::get_resource_folder_names() const {
+	Vector<String> names;
+	for (const KeyValue<String, String> &folder : resource_folders) {
+		names.push_back(folder.key);
+	}
+	names.sort();
+	return names;
+}
+
+Error ProjectSettings::_load_resource_folders() {
+	resource_folders.clear();
+#ifdef TOOLS_ENABLED
+	if (resource_path.is_empty()) {
+		return OK;
+	}
+
+	const Dictionary folders = get_setting("filesystem/resource_folders", Dictionary());
+	const Array names = folders.keys();
+	for (int i = 0; i < names.size(); i++) {
+		ERR_FAIL_COND_V_MSG(names[i].get_type() != Variant::STRING || folders[names[i]].get_type() != Variant::STRING, ERR_INVALID_DATA,
+				"Each of filesystem/resource_folders names a folder of res:// by a string, and gives the folder on disk it is as a string.");
+		const String name = names[i];
+		ERR_FAIL_COND_V_MSG(name.is_empty() || name.contains_char('/') || name.contains_char('\\') || name.begins_with("."), ERR_INVALID_DATA,
+				vformat("The resource folder \"%s\" is not named as one folder at the top of res://.", name));
+		const String folder = String(folders[names[i]]).replace_char('\\', '/');
+		const String path = (folder.is_absolute_path() ? folder : resource_path.path_join(folder)).simplify_path();
+		ERR_FAIL_COND_V_MSG(!DirAccess::dir_exists_absolute(path), ERR_FILE_NOT_FOUND,
+				vformat("The resource folder \"%s\" is \"%s\", which is not a folder.", name, path));
+		resource_folders[name] = path;
+	}
+#endif // TOOLS_ENABLED
+	return OK;
+}
+
 String ProjectSettings::globalize_path(const String &p_path) const {
 	if (p_path.begins_with("res://")) {
+		const String in_resource_folder = get_resource_folder_path(p_path);
+		if (!in_resource_folder.is_empty()) {
+			return in_resource_folder;
+		}
 		if (!resource_path.is_empty()) {
 			return p_path.replace("res:/", resource_path);
 		}
 		return p_path.replace("res://", "");
 	} else if (p_path.begins_with("uid://")) {
 		const String path = ResourceUID::uid_to_path(p_path);
+		const String in_resource_folder = get_resource_folder_path(path);
+		if (!in_resource_folder.is_empty()) {
+			return in_resource_folder;
+		}
 		if (!resource_path.is_empty()) {
 			return path.replace("res:/", resource_path);
 		}
@@ -895,6 +974,10 @@ Error ProjectSettings::setup(const String &p_path, const String &p_main_pack, bo
 	Compression::gzip_level = GLOBAL_GET("compression/formats/gzip/compression_level");
 
 	load_scene_groups_cache();
+
+	if (err == OK) {
+		err = _load_resource_folders();
+	}
 
 	project_loaded = err == OK;
 	return err;
@@ -1703,6 +1786,7 @@ ProjectSettings::ProjectSettings() {
 	GLOBAL_DEF("application/config/custom_user_dir_name", "");
 	GLOBAL_DEF("application/config/project_settings_override", "");
 	GLOBAL_DEF("application/config/disable_project_settings_override", false);
+	GLOBAL_DEF_RST(PropertyInfo(Variant::DICTIONARY, "filesystem/resource_folders", PROPERTY_HINT_DICTIONARY_TYPE, "String;String"), Dictionary());
 
 	GLOBAL_DEF("application/run/main_loop_type", "SceneTree");
 	GLOBAL_DEF("application/config/auto_accept_quit", true);

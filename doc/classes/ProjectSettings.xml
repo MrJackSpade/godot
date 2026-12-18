@@ -1230,6 +1230,9 @@
 		<member name="filesystem/import/fbx2gltf/enabled.web" type="bool" setter="" getter="" default="false">
 			Override for [member filesystem/import/fbx2gltf/enabled] on the Web where FBX2glTF can't easily be accessed from Godot.
 		</member>
+		<member name="filesystem/resource_folders" type="Dictionary" setter="" getter="" default="{}">
+			Folders outside the project's own that the project holds at the top of [code]res://[/code], each by its name there: [code]{ "engine": "../Engine" }[/code] has [code]res://engine/[/code] be the folder [code]Engine[/code] beside the project's. A folder is given from the project's folder or as an absolute path. The editor, and a project run from its folders by a build with the editor's tools, read and write such a folder's files and folders as the project's own, and an export packs them at their [code]res://[/code] paths. An exported project reads its pack and not this setting.
+		</member>
 		<member name="gui/common/default_scroll_deadzone" type="int" setter="" getter="" default="0">
 			Default value for [member ScrollContainer.scroll_deadzone], which will be used for all [ScrollContainer]s unless overridden.
 		</member>

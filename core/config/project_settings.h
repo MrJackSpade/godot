@@ -118,6 +118,12 @@ protected:
 
 	String project_data_dir_name;
 
+	// The folders outside the project's own that it holds at the top of res://, each by its name there, from
+	// filesystem/resource_folders. Read in builds with the editor's tools alone, which run a project from its folders;
+	// an exported project reads its pack, which holds each file at its res:// path already.
+	HashMap<String, String> resource_folders;
+	Error _load_resource_folders();
+
 	bool _set(const StringName &p_name, const Variant &p_value);
 	bool _get(const StringName &p_name, Variant &r_ret) const;
 	void _get_property_list(List<PropertyInfo> *p_list) const;
@@ -174,6 +180,13 @@ public:
 	bool has_setting(const String &p_var) const;
 	String localize_path(const String &p_path) const;
 	String globalize_path(const String &p_path) const;
+
+	// The file or folder on disk that a res:// path in one of the project's resource folders is; empty for any other path.
+	String get_resource_folder_path(const String &p_path) const;
+	// The res:// path of a file or folder on disk in one of the project's resource folders; empty for any other.
+	String localize_resource_folder_path(const String &p_path) const;
+	// The names of the project's resource folders, in order.
+	Vector<String> get_resource_folder_names() const;
 
 	void set_initial_value(const String &p_name, const Variant &p_value);
 	void set_as_basic(const String &p_name, bool p_basic);

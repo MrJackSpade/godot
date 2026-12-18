@@ -59,6 +59,36 @@ String DirAccess::_get_root_string() const {
 	}
 }
 
+String DirAccess::_get_resource_folder_dir(const String &p_dir) const {
+	if (_access_type != ACCESS_RESOURCES || !ProjectSettings::get_singleton()) {
+		return String();
+	}
+	return ProjectSettings::get_singleton()->localize_resource_folder_path(p_dir);
+}
+
+void DirAccess::_begin_listing_resource_folders() {
+	_resource_folders_to_list.clear();
+	if (_access_type != ACCESS_RESOURCES || !ProjectSettings::get_singleton() || get_current_dir() != "res://") {
+		return;
+	}
+	for (const String &name : ProjectSettings::get_singleton()->get_resource_folder_names()) {
+		_resource_folders_to_list.push_back(name);
+	}
+}
+
+bool DirAccess::_is_listed_resource_folder(const String &p_name) const {
+	return _resource_folders_to_list.has(p_name);
+}
+
+String DirAccess::_next_resource_folder() {
+	if (_resource_folders_to_list.is_empty()) {
+		return String();
+	}
+	const String name = _resource_folders_to_list[0];
+	_resource_folders_to_list.remove_at(0);
+	return name;
+}
+
 int DirAccess::get_current_drive() {
 	String path = get_current_dir().to_lower();
 	for (int i = 0; i < get_drive_count(); i++) {
@@ -192,6 +222,10 @@ String DirAccess::fix_path(const String &p_path) const {
 		case ACCESS_RESOURCES: {
 			if (ProjectSettings::get_singleton()) {
 				if (p_path.begins_with("res://")) {
+					const String in_resource_folder = ProjectSettings::get_singleton()->get_resource_folder_path(p_path);
+					if (!in_resource_folder.is_empty()) {
+						return in_resource_folder;
+					}
 					String resource_path = ProjectSettings::get_singleton()->get_resource_path();
 					if (!resource_path.is_empty()) {
 						return p_path.replace_first("res:/", resource_path);

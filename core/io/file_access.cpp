@@ -269,6 +269,10 @@ String FileAccess::fix_path(const String &p_path) const {
 				}
 
 				if (r_path.begins_with("res://")) {
+					const String in_resource_folder = ProjectSettings::get_singleton()->get_resource_folder_path(r_path);
+					if (!in_resource_folder.is_empty()) {
+						return in_resource_folder;
+					}
 					String resource_path = ProjectSettings::get_singleton()->get_resource_path();
 					if (!resource_path.is_empty()) {
 						return r_path.replace("res:/", resource_path);

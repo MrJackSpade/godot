@@ -58,6 +58,7 @@ String DirAccessUnix::fix_path(const String &p_path) const {
 
 Error DirAccessUnix::list_dir_begin() {
 	list_dir_end(); //close any previous dir opening!
+	_begin_listing_resource_folders();
 
 	//char real_current_dir_name[2048]; //is this enough?!
 	//getcwd(real_current_dir_name,2048);
@@ -75,7 +76,7 @@ bool DirAccessUnix::file_exists(String p_file) {
 	GLOBAL_LOCK_FUNCTION
 
 	if (p_file.is_relative_path()) {
-		p_file = current_dir.path_join(p_file);
+		p_file = get_current_dir().path_join(p_file);
 	}
 
 	p_file = fix_path(p_file);
@@ -129,7 +130,7 @@ bool DirAccessUnix::is_writable(String p_dir) {
 
 uint64_t DirAccessUnix::get_modified_time(String p_file) {
 	if (p_file.is_relative_path()) {
-		p_file = current_dir.path_join(p_file);
+		p_file = get_current_dir().path_join(p_file);
 	}
 
 	p_file = fix_path(p_file);
@@ -146,6 +147,23 @@ uint64_t DirAccessUnix::get_modified_time(String p_file) {
 }
 
 String DirAccessUnix::get_next() {
+	String name = _next_on_disk();
+	while (!name.is_empty() && _is_listed_resource_folder(name)) {
+		name = _next_on_disk();
+	}
+	if (!name.is_empty()) {
+		return name;
+	}
+
+	name = _next_resource_folder();
+	if (!name.is_empty()) {
+		_cisdir = true;
+		_cishidden = false;
+	}
+	return name;
+}
+
+String DirAccessUnix::_next_on_disk() {
 	if (!dir_stream) {
 		return "";
 	}
@@ -343,6 +361,11 @@ Error DirAccessUnix::make_dir(String p_dir) {
 Error DirAccessUnix::change_dir(String p_dir) {
 	GLOBAL_LOCK_FUNCTION
 
+	// Relative to the current folder as res:// has it, which may be one of the project's resource folders, or res://
+	// itself, where one of them is a folder of its own.
+	if (p_dir.is_relative_path() && get_access_type() == ACCESS_RESOURCES) {
+		p_dir = get_current_dir().path_join(p_dir).simplify_path();
+	}
 	p_dir = fix_path(p_dir);
 
 	// prev_dir is the directory we are changing out of
@@ -369,12 +392,12 @@ Error DirAccessUnix::change_dir(String p_dir) {
 	}
 
 	String base = _get_root_path();
-	if (!base.is_empty() && !try_dir.begins_with(base)) {
+	if (!base.is_empty() && !try_dir.begins_with(base) && _get_resource_folder_dir(try_dir).is_empty()) {
 		ERR_FAIL_NULL_V(getcwd(real_current_dir_name, 2048), ERR_BUG);
 		String new_dir;
 		new_dir.append_utf8(real_current_dir_name);
 
-		if (!new_dir.begins_with(base)) {
+		if (!new_dir.begins_with(base) && _get_resource_folder_dir(new_dir).is_empty()) {
 			try_dir = current_dir; //revert
 		}
 	}
@@ -386,6 +409,10 @@ Error DirAccessUnix::change_dir(String p_dir) {
 }
 
 String DirAccessUnix::get_current_dir(bool p_include_drive) const {
+	const String in_resource_folder = _get_resource_folder_dir(current_dir);
+	if (!in_resource_folder.is_empty()) {
+		return in_resource_folder;
+	}
 	String base = _get_root_path();
 	if (!base.is_empty()) {
 		String bd = current_dir.replace_first(base, "");

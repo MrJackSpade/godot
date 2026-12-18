@@ -60,6 +60,8 @@ private:
 	bool include_navigational = false;
 	bool include_hidden = false;
 
+	LocalVector<String> _resource_folders_to_list;
+
 	bool _is_temp = false;
 	bool _temp_keep_after_free = false;
 	String _temp_path;
@@ -72,6 +74,14 @@ protected:
 
 	String _get_root_path() const;
 	virtual String _get_root_string() const;
+
+	// The project's resource folders (ProjectSettings::get_resource_folder_path), for an access of res:// alone: the res://
+	// path of a folder on disk in one of them, empty for any other; and, listing res:// itself, their names, each a
+	// folder, listed after the project's own folder's, which none of the same name is listed of.
+	String _get_resource_folder_dir(const String &p_dir) const;
+	void _begin_listing_resource_folders();
+	bool _is_listed_resource_folder(const String &p_name) const;
+	String _next_resource_folder();
 
 	AccessType get_access_type() const;
 	virtual String fix_path(const String &p_path) const;

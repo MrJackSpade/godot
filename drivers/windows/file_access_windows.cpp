@@ -147,13 +147,20 @@ Error FileAccessWindows::open_internal(const String &p_path, int p_mode_flags) {
 		String proper_path;
 
 		if (get_access_type() == ACCESS_RESOURCES) {
+			proper_path = "res://";
 			if (ProjectSettings::get_singleton()) {
 				working_path = ProjectSettings::get_singleton()->get_resource_path();
+				// A file in one of the project's resource folders is looked at from that folder.
+				const String in_resource_folder = ProjectSettings::get_singleton()->localize_resource_folder_path(base_path);
+				if (!in_resource_folder.is_empty()) {
+					const String folder = "res://" + in_resource_folder.substr(6).get_slicec('/', 0);
+					working_path = ProjectSettings::get_singleton()->get_resource_folder_path(folder);
+					proper_path = folder;
+				}
 				if (!working_path.is_empty()) {
 					base_path = working_path.path_to_file(base_path);
 				}
 			}
-			proper_path = "res://";
 		} else if (get_access_type() == ACCESS_USERDATA) {
 			working_path = OS::get_singleton()->get_user_data_dir();
 			if (!working_path.is_empty()) {

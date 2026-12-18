@@ -73,7 +73,11 @@ String DirAccessWindows::fix_path(const String &p_path) const {
 	if (r_path.ends_with(":")) {
 		r_path += "/";
 	}
-	if (r_path.is_relative_path()) {
+	if (r_path.is_relative_path() && get_access_type() == ACCESS_RESOURCES) {
+		// Relative to the current folder as res:// has it, which may be one of the project's resource folders, or res://
+		// itself, where one of them is a folder of its own.
+		r_path = DirAccess::fix_path(get_current_dir().path_join(r_path).simplify_path());
+	} else if (r_path.is_relative_path()) {
 		r_path = current_dir.trim_prefix(R"(\\?\)").replace_char('\\', '/').path_join(r_path);
 	} else if (r_path == ".") {
 		r_path = current_dir.trim_prefix(R"(\\?\)").replace_char('\\', '/');
@@ -93,6 +97,7 @@ Error DirAccessWindows::list_dir_begin() {
 	_cishidden = false;
 
 	list_dir_end();
+	_begin_listing_resource_folders();
 	p->h = FindFirstFileExW((LPCWSTR)(String(current_dir + "\\*").utf16().get_data()), FindExInfoStandard, &p->fu, FindExSearchNameMatch, nullptr, 0);
 
 	if (p->h == INVALID_HANDLE_VALUE) {
@@ -103,6 +108,23 @@ Error DirAccessWindows::list_dir_begin() {
 }
 
 String DirAccessWindows::get_next() {
+	String name = _next_on_disk();
+	while (!name.is_empty() && _is_listed_resource_folder(name)) {
+		name = _next_on_disk();
+	}
+	if (!name.is_empty()) {
+		return name;
+	}
+
+	name = _next_resource_folder();
+	if (!name.is_empty()) {
+		_cisdir = true;
+		_cishidden = false;
+	}
+	return name;
+}
+
+String DirAccessWindows::_next_on_disk() {
 	if (p->h == INVALID_HANDLE_VALUE) {
 		return "";
 	}
@@ -205,7 +227,7 @@ Error DirAccessWindows::change_dir(String p_dir) {
 		real_current_dir_name.resize_uninitialized(str_len + 1);
 		GetCurrentDirectoryW(real_current_dir_name.size(), (LPWSTR)real_current_dir_name.ptrw());
 		String new_dir = String::utf16((const char16_t *)real_current_dir_name.get_data()).trim_prefix(R"(\\?\)").replace_char('\\', '/');
-		if (!new_dir.begins_with(base)) {
+		if (!new_dir.begins_with(base) && _get_resource_folder_dir(new_dir).is_empty()) {
 			worked = false;
 		}
 	}
@@ -253,6 +275,10 @@ Error DirAccessWindows::make_dir(String p_dir) {
 
 String DirAccessWindows::get_current_dir(bool p_include_drive) const {
 	String cdir = current_dir.trim_prefix(R"(\\?\)").replace_char('\\', '/');
+	const String in_resource_folder = _get_resource_folder_dir(cdir);
+	if (!in_resource_folder.is_empty()) {
+		return in_resource_folder;
+	}
 	String base = _get_root_path();
 	if (!base.is_empty()) {
 		String bd = cdir.replace_first(base, "");
