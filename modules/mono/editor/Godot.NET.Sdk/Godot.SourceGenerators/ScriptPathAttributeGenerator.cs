@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
@@ -35,6 +36,8 @@ namespace Godot.SourceGenerators
                 godotProjectDir = Encoding.UTF8.GetString(Convert.FromBase64String(godotProjectDir));
             }
 
+            IReadOnlyList<(string Name, string Folder)> resourceFolders = ResourceFolders(context, godotProjectDir);
+
             Dictionary<INamedTypeSymbol, IEnumerable<ClassDeclarationSyntax>> godotClasses = context
                 .Compilation.SyntaxTrees
                 .SelectMany(tree =>
@@ -60,7 +63,7 @@ namespace Godot.SourceGenerators
             var usedPaths = new HashSet<string>();
             foreach (var godotClass in godotClasses)
             {
-                VisitGodotScriptClass(context, godotProjectDir, usedPaths,
+                VisitGodotScriptClass(context, godotProjectDir, resourceFolders, usedPaths,
                     symbol: godotClass.Key,
                     classDeclarations: godotClass.Value);
             }
@@ -74,6 +77,7 @@ namespace Godot.SourceGenerators
         private static void VisitGodotScriptClass(
             GeneratorExecutionContext context,
             string godotProjectDir,
+            IReadOnlyList<(string Name, string Folder)> resourceFolders,
             HashSet<string> usedPaths,
             INamedTypeSymbol symbol,
             IEnumerable<ClassDeclarationSyntax> classDeclarations
@@ -94,7 +98,7 @@ namespace Godot.SourceGenerators
                 if (attributes.Length != 0)
                     attributes.Append("\n");
 
-                string scriptPath = RelativeToDir(cds.SyntaxTree.FilePath, godotProjectDir);
+                string scriptPath = ResourcePath(cds.SyntaxTree.FilePath, godotProjectDir, resourceFolders);
                 if (!usedPaths.Add(scriptPath))
                 {
                     context.ReportDiagnostic(Diagnostic.Create(
@@ -183,6 +187,41 @@ namespace Godot.SourceGenerators
 
         public void Initialize(GeneratorInitializationContext context)
         {
+        }
+
+        /// <summary>
+        /// The project's resource folders (its setting filesystem/resource_folders, as project.godot holds it): each
+        /// folder of res:// by its name, and the folder on disk it is, from the project's folder or absolute.
+        /// </summary>
+        private static IReadOnlyList<(string Name, string Folder)> ResourceFolders(GeneratorExecutionContext context, string godotProjectDir)
+        {
+            if (!context.TryGetGlobalAnalyzerProperty("GodotResourceFoldersBase64", out string? encoded) || encoded!.Length == 0)
+                return Array.Empty<(string, string)>();
+
+            string section = Encoding.UTF8.GetString(Convert.FromBase64String(encoded));
+            string setting = section.Substring(section.IndexOf("resource_folders=", StringComparison.Ordinal));
+            return Regex.Matches(setting, "\"((?:[^\"\\\\]|\\\\.)*)\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")
+                .Cast<Match>()
+                .Select(match => (match.Groups[1].Value, Path.GetFullPath(Path.Combine(godotProjectDir, Regex.Unescape(match.Groups[2].Value)))))
+                .ToArray();
+        }
+
+        /// <summary>
+        /// The res:// path, without its "res://", of the script at <paramref name="path"/>: from the resource folder it is in,
+        /// by that folder's name, or else from the project's folder.
+        /// </summary>
+        private static string ResourcePath(string path, string godotProjectDir, IReadOnlyList<(string Name, string Folder)> resourceFolders)
+        {
+            string fullPath = Path.GetFullPath(path);
+            StringComparison comparison = Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            foreach ((string name, string folder) in resourceFolders)
+            {
+                string within = folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                if (fullPath.StartsWith(within, comparison))
+                    return name + "/" + fullPath.Substring(within.Length).Replace('\\', '/');
+            }
+
+            return RelativeToDir(path, godotProjectDir);
         }
 
         private static string RelativeToDir(string path, string dir)

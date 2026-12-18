@@ -16,6 +16,11 @@
     <GodotProjectDir>$([MSBuild]::EnsureTrailingSlash('$(GodotProjectDir)'))</GodotProjectDir>
     <GodotProjectDirBase64 Condition=" $([MSBuild]::VersionGreaterThanOrEquals($(MSBuildAssemblyVersion), '17.3')) ">$([MSBuild]::ConvertToBase64('$(GodotProjectDir)'))</GodotProjectDirBase64>
 
+    <!-- The project's resource folders, its setting filesystem/resource_folders as project.godot holds it: folders outside the
+         project's own that it holds at the top of res://, whose scripts' paths the source generators write by them. -->
+    <GodotResourceFolders Condition=" '$(GodotResourceFolders)' == '' and Exists('$(GodotProjectDir)project.godot') ">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(GodotProjectDir)project.godot')), '(?ms)^\[filesystem\][^\[]*?^resource_folders=\{[^}]*\}').Value)</GodotResourceFolders>
+    <GodotResourceFoldersBase64>$([MSBuild]::ConvertToBase64('$(GodotResourceFolders)'))</GodotResourceFoldersBase64>
+
     <!-- Custom output paths for Godot projects. In brief, 'bin\' and 'obj\' are moved to '$(GodotProjectDir)\.godot\mono\temp\'. -->
     <BaseOutputPath>$(GodotProjectDir).godot\mono\temp\bin\</BaseOutputPath>
     <OutputPath>$(GodotProjectDir).godot\mono\temp\bin\$(Configuration)\</OutputPath>
