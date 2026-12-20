@@ -5,8 +5,8 @@ name: Rebirth Android engine
 # (godot-build-scripts' build-android: production=yes debug_symbols=yes module_mono_enabled=yes, with Swappy), with
 # the classes and build options the game does not use left out by its build profile, rebirth.gdbuild, which the game's
 # repository writes (tools/android-engine/BuildProfile.cs, #4818). It publishes it as the pushed tag's release: the
-# engine stripped as Godot ships it, its symbols, libc++_shared.so from the same NDK, the profile, and their SHA-256
-# sums. Godot's own CI is not carried on this branch.
+# engine stripped as Godot ships it, its symbols, libc++_shared.so from the same NDK, the classes of Godot's Java library
+# built from this branch (classes.jar), the profile, and their SHA-256 sums. Godot's own CI is not carried on this branch.
 on:
   push:
     tags: ['rebirth-*-android-engine-*']
@@ -34,6 +34,14 @@ jobs:
           BUILD_NAME=rebirth scons -j"$(nproc)" platform=android arch=arm64 target=template_release \
             production=yes debug_symbols=yes module_mono_enabled=yes build_profile=rebirth.gdbuild \
             module_gridmap_enabled=no verbose=no progress=no
+      - name: Build Godot's Java library from this branch, without building the engine again
+        run: |
+          set -euo pipefail
+          # The game's template takes the library's classes from here, beside the engine: the engine and the Java it
+          # calls are of one branch (SuperMetroidDecomp #5245). Gradle's own scons task is left out, as Godot's
+          # generateGodotTemplates leaves it out, so the engine built above with the profile is the one kept.
+          cd platform/android/java
+          ./gradlew --no-daemon --quiet :lib:assembleTemplateRelease -x :lib:compileGodotNativeLibsTemplateReleaseArm64
       - name: Strip it as Godot ships it, keeping its symbols
         run: |
           set -euo pipefail
@@ -46,8 +54,10 @@ jobs:
           # The NDK's C++ library, stripped as the one in Godot's own template is (1.4 MB, not the NDK's 9 MB).
           "$objcopy" --strip-all "$libs/libc++_shared.so" out/libc++_shared.so
           cp rebirth.gdbuild out/rebirth.gdbuild
+          # The library's classes, as its package (godot-lib.template_release.aar) holds them.
+          unzip -p platform/android/java/lib/build/outputs/aar/godot-lib.template_release.aar classes.jar > out/classes.jar
           echo "$GITHUB_REF_NAME: $GITHUB_SHA, NDK $ndk_version, BUILD_NAME=rebirth" > out/BUILD.txt
-          (cd out && sha256sum libgodot_android.so libc++_shared.so rebirth.gdbuild libgodot_android.so.debug > SHA256SUMS.txt)
+          (cd out && sha256sum libgodot_android.so libc++_shared.so classes.jar rebirth.gdbuild libgodot_android.so.debug > SHA256SUMS.txt)
           cat out/BUILD.txt out/SHA256SUMS.txt
       - name: Publish the tag's release
         env:
