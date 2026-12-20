@@ -40,6 +40,8 @@ jobs:
           # The game's template takes the library's classes from here, beside the engine: the engine and the Java it
           # calls are of one branch (SuperMetroidDecomp #5245). Gradle's own scons task is left out, as Godot's
           # generateGodotTemplates leaves it out, so the engine built above with the profile is the one kept.
+          # Gradle's configuration looks for scons even for a task it does not run: the one installed above.
+          source "$RUNNER_TEMP/python/bin/activate"
           cd platform/android/java
           ./gradlew --no-daemon --quiet :lib:assembleTemplateRelease -x :lib:compileGodotNativeLibsTemplateReleaseArm64
       - name: Strip it as Godot ships it, keeping its symbols
