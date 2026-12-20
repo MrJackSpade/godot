@@ -90,6 +90,40 @@ static Vector3 gravity;
 static Vector3 magnetometer;
 static Vector3 gyroscope;
 
+// A joypad's vibration (SuperMetroidDecomp #5245). Godot's Input records a joypad's vibration and leaves it to the platform,
+// which on Android did nothing with it: each update a joypad's request newer than the last forwarded is passed to its own
+// vibrators (GodotInputHandler.vibrateJoypad), as SDL passes it to a controller's rumble on the desktops.
+class AndroidJoypadFeatures : public Input::JoypadFeatures {
+public:
+	bool vibration = false;
+	bool has_joy_vibration() const override { return vibration; }
+};
+
+static AndroidJoypadFeatures joypad_features[Input::JOYPADS_MAX];
+static uint64_t joypad_vibration_forwarded[Input::JOYPADS_MAX] = {};
+
+static void _process_joypad_vibration() {
+	Input *input = Input::get_singleton();
+	for (int i = 0; i < Input::JOYPADS_MAX; i++) {
+		if (!input->has_joy_vibration(i)) {
+			continue;
+		}
+		uint64_t timestamp = input->get_joy_vibration_timestamp(i);
+		if (timestamp <= joypad_vibration_forwarded[i]) {
+			continue;
+		}
+		joypad_vibration_forwarded[i] = timestamp;
+		float duration = input->get_joy_vibration_duration(i);
+		if (duration < 0.0f) {
+			continue; // Invalid duration, as SDL takes it.
+		}
+		// Until stopped, as SDL's longest rumble: SDL_MAX_RUMBLE_DURATION_MS.
+		int duration_ms = duration == 0.0f ? 0xFFFF : int(duration * 1000);
+		Vector2 strength = input->get_joy_vibration_strength(i);
+		godot_java->vibrate_joypad(i, duration_ms, strength.x, strength.y);
+	}
+}
+
 static void _terminate(JNIEnv *env, bool p_restart = false) {
 	if (step.get() == STEP_TERMINATED) {
 		return;
@@ -342,6 +376,8 @@ JNIEXPORT jboolean JNICALL Java_org_godotengine_godot_GodotLib_step(JNIEnv *env,
 		step.increment();
 	}
 
+	_process_joypad_vibration();
+
 	DisplayServerAndroid *dsa = DisplayServerAndroid::get_singleton();
 	if (dsa) {
 		dsa->process_accelerometer(accelerometer);
@@ -464,12 +500,21 @@ JNIEXPORT void JNICALL Java_org_godotengine_godot_GodotLib_joyhat(JNIEnv *env, j
 }
 
 // Called on the UI thread
-JNIEXPORT void JNICALL Java_org_godotengine_godot_GodotLib_joyconnectionchanged(JNIEnv *env, jclass clazz, jint p_device, jboolean p_connected, jstring p_name) {
+JNIEXPORT void JNICALL Java_org_godotengine_godot_GodotLib_joyconnectionchanged(JNIEnv *env, jclass clazz, jint p_device, jboolean p_connected, jstring p_name, jboolean p_external, jboolean p_vibration) {
 	if (os_android) {
 		String name = jstring_to_string(p_name, env);
 		Input *input = Input::get_singleton();
 		if (input) {
-			input->joy_connection_changed(p_device, p_connected, name);
+			// Whether it is a controller of its own, not the device's built-in controls, in its info (SuperMetroidDecomp #5245).
+			Dictionary info;
+			if (p_connected) {
+				info["external"] = (bool)p_external;
+			}
+			input->joy_connection_changed(p_device, p_connected, name, "", info);
+			if (p_connected && p_device >= 0 && p_device < Input::JOYPADS_MAX) {
+				joypad_features[p_device].vibration = p_vibration;
+				input->set_joy_features(p_device, &joypad_features[p_device]);
+			}
 		}
 	}
 }

@@ -72,6 +72,7 @@ GodotJavaWrapper::GodotJavaWrapper(JNIEnv *p_env, jobject p_godot_native_bridge)
 	_get_ca_certificates = p_env->GetMethodID(godot_native_bridge_class, "getCACertificates", "()Ljava/lang/String;");
 	_init_input_devices = p_env->GetMethodID(godot_native_bridge_class, "initInputDevices", "()V");
 	_vibrate = p_env->GetMethodID(godot_native_bridge_class, "vibrate", "(II)V");
+	_vibrate_joypad = p_env->GetMethodID(godot_native_bridge_class, "vibrateJoypad", "(IIFF)V");
 	_get_input_fallback_mapping = p_env->GetMethodID(godot_native_bridge_class, "getInputFallbackMapping", "()Ljava/lang/String;");
 	_on_godot_setup_completed = p_env->GetMethodID(godot_native_bridge_class, "onGodotSetupCompleted", "()V");
 	_on_godot_main_loop_started = p_env->GetMethodID(godot_native_bridge_class, "onGodotMainLoopStarted", "()V");
@@ -479,6 +480,13 @@ void GodotJavaWrapper::vibrate(int p_duration_ms, float p_amplitude) {
 
 		env->CallVoidMethod(godot_native_bridge, _vibrate, p_duration_ms, j_amplitude);
 	}
+}
+
+void GodotJavaWrapper::vibrate_joypad(int p_device, int p_duration_ms, float p_weak_magnitude, float p_strong_magnitude) {
+	ERR_FAIL_NULL(_vibrate_joypad);
+	JNIEnv *env = get_jni_env();
+	ERR_FAIL_NULL(env);
+	env->CallVoidMethod(godot_native_bridge, _vibrate_joypad, p_device, p_duration_ms, p_weak_magnitude, p_strong_magnitude);
 }
 
 int GodotJavaWrapper::create_new_godot_instance(const List<String> &args) {

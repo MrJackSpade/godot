@@ -267,6 +267,16 @@ internal class GodotNativeBridge(private val godot: Godot) {
 		godot.godotInputHandler.initInputDevices()
 	}
 
+	/**
+	 * Used by the native code (java_godot_wrapper.h) to vibrate a joypad with its own vibrators (SuperMetroidDecomp #5245).
+	 */
+	@SuppressLint("MissingPermission")
+	private fun vibrateJoypad(device: Int, durationMs: Int, weakMagnitude: Float, strongMagnitude: Float) {
+		if (godot.requestPermission("VIBRATE")) {
+			godot.godotInputHandler.vibrateJoypad(device, durationMs, weakMagnitude, strongMagnitude)
+		}
+	}
+
 	private fun createNewGodotInstance(args: Array<String>): Int {
 		return godot.primaryHost?.onNewGodotInstanceRequested(args) ?: -1
 	}

@@ -169,7 +169,7 @@ public class GodotLib {
 	/**
 	 * Fires when a joystick device is added or removed.
 	 */
-	public static native void joyconnectionchanged(int p_device, boolean p_connected, String p_name);
+	public static native void joyconnectionchanged(int p_device, boolean p_connected, String p_name, boolean p_external, boolean p_vibration);
 
 	/**
 	 * Invoked when the Android app resumes.

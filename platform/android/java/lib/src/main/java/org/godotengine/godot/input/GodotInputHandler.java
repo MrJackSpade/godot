@@ -43,6 +43,12 @@ import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.input.InputManager;
 import android.os.Build;
+import android.os.CombinedVibration;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.util.Log;
 import android.util.SparseArray;
 import android.util.SparseIntArray;
@@ -83,6 +89,11 @@ public class GodotInputHandler implements InputManager.InputDeviceListener, Sens
 
 	private final SparseIntArray mJoystickIds = new SparseIntArray(4);
 	private final SparseArray<Joystick> mJoysticksDevices = new SparseArray<>(4);
+	/**
+	 * The main thread, where devices are added and removed: a joypad's vibration, asked for on the render thread, is
+	 * started there, so that it reads the joypads as they stand there.
+	 */
+	private final Handler mainThread = new Handler(Looper.getMainLooper());
 	private final HashSet<Integer> mHardwareKeyboardIds = new HashSet<>();
 
 	private final Godot godot;
@@ -430,7 +441,13 @@ public class GodotInputHandler implements InputManager.InputDeviceListener, Sens
 		}
 		mJoysticksDevices.put(deviceId, joystick);
 
-		handleJoystickConnectionChangedEvent(id, true, joystick.name);
+		// Whether it is a controller of its own and not the device's built-in controls, which Android says from 10 on;
+		// before, every one is taken as its own (SuperMetroidDecomp #5245).
+		boolean external = true;
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+			external = device.isExternal();
+		}
+		handleJoystickConnectionChangedEvent(id, true, joystick.name, external, hasVibrator(device));
 	}
 
 	@Override
@@ -444,7 +461,7 @@ public class GodotInputHandler implements InputManager.InputDeviceListener, Sens
 		final int godotJoyId = mJoystickIds.get(deviceId);
 		mJoystickIds.delete(deviceId);
 		mJoysticksDevices.delete(deviceId);
-		handleJoystickConnectionChangedEvent(godotJoyId, false, "");
+		handleJoystickConnectionChangedEvent(godotJoyId, false, "", false, false);
 	}
 
 	@Override
@@ -766,14 +783,77 @@ public class GodotInputHandler implements InputManager.InputDeviceListener, Sens
 		dispatchInputEventRunnable(runnable);
 	}
 
-	private void handleJoystickConnectionChangedEvent(int device, boolean connected, String name) {
+	private void handleJoystickConnectionChangedEvent(int device, boolean connected, String name, boolean external, boolean vibration) {
 		InputEventRunnable runnable = InputEventRunnable.obtain();
 		if (runnable == null) {
 			return;
 		}
 
-		runnable.setJoystickConnectionChangedEvent(device, connected, name);
+		runnable.setJoystickConnectionChangedEvent(device, connected, name, external, vibration);
 		dispatchInputEventRunnable(runnable);
+	}
+
+	/** Whether the input device has a vibrator of its own. */
+	private static boolean hasVibrator(InputDevice device) {
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+			return device.getVibratorManager().getVibratorIds().length > 0;
+		}
+		return device.getVibrator().hasVibrator();
+	}
+
+	/**
+	 * Vibrates the joypad Godot numbers {@code godotJoyId} with its own vibrators, as Godot's joypad vibration asks
+	 * (SuperMetroidDecomp #5245): with two, the first takes the strong magnitude and the second the weak, as SDL's
+	 * rumble does a controller's low and high frequency motors; with one, it takes the stronger. Both magnitudes 0 stop
+	 * it. A joypad gone by the time it is reached is left alone.
+	 */
+	public void vibrateJoypad(int godotJoyId, int durationMs, float weakMagnitude, float strongMagnitude) {
+		mainThread.post(() -> {
+			int index = mJoystickIds.indexOfValue(godotJoyId);
+			if (index < 0) {
+				return;
+			}
+			InputDevice device = mInputManager.getInputDevice(mJoystickIds.keyAt(index));
+			if (device == null) {
+				return;
+			}
+			int strong = amplitude(strongMagnitude), weak = amplitude(weakMagnitude);
+			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+				VibratorManager vibrators = device.getVibratorManager();
+				int[] ids = vibrators.getVibratorIds();
+				if (strong == 0 && weak == 0) {
+					vibrators.cancel();
+				} else if (ids.length >= 2) {
+					CombinedVibration.ParallelCombination both = CombinedVibration.startParallel();
+					if (strong > 0) {
+						both.addVibrator(ids[0], VibrationEffect.createOneShot(durationMs, strong));
+					}
+					if (weak > 0) {
+						both.addVibrator(ids[1], VibrationEffect.createOneShot(durationMs, weak));
+					}
+					vibrators.vibrate(both.combine());
+				} else if (ids.length == 1) {
+					vibrators.vibrate(CombinedVibration.createParallel(VibrationEffect.createOneShot(durationMs, Math.max(strong, weak))));
+				}
+				return;
+			}
+			Vibrator vibrator = device.getVibrator();
+			if (!vibrator.hasVibrator()) {
+				return;
+			}
+			if (strong == 0 && weak == 0) {
+				vibrator.cancel();
+			} else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+				vibrator.vibrate(VibrationEffect.createOneShot(durationMs, Math.max(strong, weak)));
+			} else {
+				vibrator.vibrate(durationMs);
+			}
+		});
+	}
+
+	/** A magnitude from 0 to 1 as Android's amplitude, 1 to 255, or 0 for none. */
+	private static int amplitude(float magnitude) {
+		return magnitude <= 0f ? 0 : Math.max(1, Math.min(255, (int)(magnitude * 255)));
 	}
 
 	void handleKeyEvent(int physicalKeycode, int unicode, int keyLabel, boolean pressed, boolean echo) {

@@ -223,7 +223,11 @@ final class InputEventRunnable implements Runnable {
 	// Joystick connection changed event fields and setter
 	private boolean connected;
 	private String joystickName;
-	void setJoystickConnectionChangedEvent(int device, boolean connected, String name) {
+	private boolean joystickExternal;
+	private boolean joystickVibration;
+	void setJoystickConnectionChangedEvent(int device, boolean connected, String name, boolean external, boolean vibration) {
+		this.joystickExternal = external;
+		this.joystickVibration = vibration;
 		this.currentEventType = EventType.JOYSTICK_CONNECTION_CHANGED;
 		this.joystickDevice = device;
 		this.connected = connected;
@@ -311,7 +315,7 @@ final class InputEventRunnable implements Runnable {
 					break;
 
 				case JOYSTICK_CONNECTION_CHANGED:
-					GodotLib.joyconnectionchanged(joystickDevice, connected, joystickName);
+					GodotLib.joyconnectionchanged(joystickDevice, connected, joystickName, joystickExternal, joystickVibration);
 					break;
 
 				case KEY:
