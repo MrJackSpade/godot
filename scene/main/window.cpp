@@ -1355,7 +1355,10 @@ void Window::_update_viewport_size() {
 			} else {
 				//will need black bars
 				viewport_size = desired_res;
-				screen_size.x = video_mode.y * viewport_aspect;
+				// Worked out in whole numbers, as both sizes are: the aspect in floats can fall short of a whole width
+				// (720 * (534 / 240) gives 1601.9998), which the floor below then takes a pixel off, and integer
+				// stretching a whole scale (SuperMetroidDecomp #5341).
+				screen_size.x = (int64_t)size.y * content_scale_size.x / content_scale_size.y;
 				screen_size.y = video_mode.y;
 			}
 		} else {
@@ -1370,7 +1373,8 @@ void Window::_update_viewport_size() {
 				//will need black bars
 				viewport_size = desired_res;
 				screen_size.x = video_mode.x;
-				screen_size.y = video_mode.x / viewport_aspect;
+				// In whole numbers, as above (SuperMetroidDecomp #5341).
+				screen_size.y = (int64_t)size.x * content_scale_size.y / content_scale_size.x;
 			}
 		}
 
