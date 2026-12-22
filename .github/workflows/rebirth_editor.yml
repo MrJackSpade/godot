@@ -11,7 +11,8 @@ name: Rebirth editor
 # desktop fixes and its C# fixes. Godot's own CI is not carried on this branch.
 on:
   push:
-    tags: ['rebirth-*-editor-*']
+    # The macOS editor's tags are rebirth_macos_editor.yml's.
+    tags: ['rebirth-*-editor-*', '!rebirth-*-macos-editor-*']
 
 permissions:
   contents: write
