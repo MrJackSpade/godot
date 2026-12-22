@@ -1,0 +1,60 @@
+name: Rebirth macOS template
+
+# Builds the engine Super Metroid Rebirth's macOS game runs on (MrJackSpade/SuperMetroidDecomp, Docs/releases.md):
+# Godot's C# macOS release export template from this branch, for Apple Silicon (arm64) alone, as Godot builds its official
+# one (production=yes module_mono_enabled=yes, with AccessKit, ANGLE, and Vulkan by MoltenVK, each fetched as Godot's own
+# CI fetches it); and publishes it as the pushed tag's release with its SHA-256. It is the zip Godot's macOS export reads,
+# a macos_template.app that holds the release program. Its fixes over the official one: SDL lets go of a removed
+# controller (SuperMetroidDecomp #4754), and integer stretch works out the letterboxed size in whole numbers (#5341).
+# Godot's own CI is not carried on this branch.
+on:
+  push:
+    tags: ['rebirth-*-macos-template-*']
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    # The arm64 runner Godot's own CI builds macOS on.
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Build Godot's C# macOS release template (arm64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # SCons as Godot's own CI pins it, and what Godot's own build fetches. A fetch that fails fails the build.
+          python3 -m venv "$RUNNER_TEMP/scons"
+          "$RUNNER_TEMP/scons/bin/pip" install --quiet scons==4.10.1
+          "$RUNNER_TEMP/scons/bin/python" misc/scripts/install_accesskit.py
+          "$RUNNER_TEMP/scons/bin/python" misc/scripts/install_angle.py
+          sh misc/scripts/install_vulkan_sdk_macos.sh
+          # BUILD_NAME marks the engine as Rebirth's in its version string, which the game's log prints first.
+          export BUILD_NAME=rebirth
+          "$RUNNER_TEMP/scons/bin/python" -m SCons -j "$(sysctl -n hw.ncpu)" platform=macos arch=arm64 target=template_release \
+            production=yes module_mono_enabled=yes angle=yes vulkan=yes verbose=no progress=no
+      - name: Pack it as an export template is packed
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          cp -R misc/dist/macos_template.app .
+          mkdir -p macos_template.app/Contents/MacOS
+          # The export takes the program named for the architecture its preset names.
+          program=macos_template.app/Contents/MacOS/godot_macos_release.arm64
+          cp bin/godot.macos.template_release.arm64.mono "$program"
+          strip "$program"
+          [ "$(lipo -archs "$program")" = arm64 ]
+          zip -q -r out/macos_release_arm64.zip macos_template.app
+          echo "$GITHUB_REF_NAME: $GITHUB_SHA, BUILD_NAME=rebirth" > out/BUILD.txt
+          (cd out && shasum -a 256 macos_release_arm64.zip > SHA256SUMS.txt)
+          cat out/BUILD.txt out/SHA256SUMS.txt
+      - name: Publish the tag's release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" \
+            --notes "Godot's C# macOS release export template (arm64) built from $GITHUB_SHA, as Godot's official one, with Super Metroid Rebirth's fixes on this branch: SDL lets go of a removed controller with 256 buttons or more, and integer stretch works out the letterboxed size in whole numbers."
