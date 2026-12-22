@@ -16,8 +16,9 @@ permissions:
 
 jobs:
   macos:
-    # The arm64 runner Godot's own CI builds macOS on.
-    runs-on: macos-26
+    # An Intel runner, which compiles for arm64 as Godot's own CI compiles both machines' builds on one: GitHub often has
+    # no arm64 Mac free, and nothing built here is run.
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Build Godot's C# macOS release template (arm64)
