@@ -303,11 +303,11 @@ def generate_sdk_package_versions():
         godotsharp_version_str += f"-{godotsharp_version_status}"
         godot_dotnet_version_str += f"-{godot_dotnet_version_status}"
 
-    # Super Metroid Rebirth's builds name their packages' version (4.7.2-rebirth.N), which Godot's own version leaves as
+    # Our engine's builds name their packages' version (4.7.2-engine.N), which Godot's own version leaves as
     # Godot's: the editor and its export templates keep Godot's, by which its templates' folder is named.
-    rebirth_package_version = os.environ.get("REBIRTH_PACKAGE_VERSION", "")
-    if rebirth_package_version:
-        godotsharp_version_str = rebirth_package_version
+    engine_package_version = os.environ.get("ENGINE_PACKAGE_VERSION", "")
+    if engine_package_version:
+        godotsharp_version_str = engine_package_version
 
     import version
 

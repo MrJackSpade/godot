@@ -1,15 +1,15 @@
-name: Rebirth macOS editor
+name: Engine macOS editor
 
-# Builds the editor Super Metroid Rebirth's macOS release is exported with (MrJackSpade/SuperMetroidDecomp, #5359,
+# Builds the editor our engine's macOS release is exported with (MrJackSpade/SuperMetroidDecomp, #5359,
 # Docs/releases.md): Godot's C# editor from this branch for Apple Silicon (arm64), with its C# assemblies, as
-# rebirth_editor.yml builds the Windows and Linux ones. The game is compiled ahead of time only on the system it is for, so
-# its macOS export needs an editor that runs there. The tag rebirth-<Godot version>-macos-editor-<n> has the <n> of the
-# editor release whose C# packages the game's projects name (<Godot version>-rebirth.<n>), and this editor takes those
+# engine_editor.yml builds the Windows and Linux ones. The game is compiled ahead of time only on the system it is for, so
+# its macOS export needs an editor that runs there. The tag engine-<Godot version>-macos-editor-<n> has the <n> of the
+# editor release whose C# packages the game's projects name (<Godot version>-engine.<n>), and this editor takes those
 # packages for its own; it publishes none itself. It runs headless, on a release's runner, so it is built without
 # AccessKit, ANGLE and Vulkan.
 on:
   push:
-    tags: ['rebirth-*-macos-editor-*']
+    tags: ['engine-*-macos-editor-*']
 
 permissions:
   contents: write
@@ -30,8 +30,8 @@ jobs:
           # SCons as Godot's own CI pins it.
           python3 -m venv "$RUNNER_TEMP/scons"
           "$RUNNER_TEMP/scons/bin/pip" install --quiet scons==4.10.1
-          # BUILD_NAME marks the engine as Rebirth's in its version string, which every log prints first.
-          export BUILD_NAME=rebirth
+          # BUILD_NAME marks the engine as our engine's in its version string, which every log prints first.
+          export BUILD_NAME=engine
           "$RUNNER_TEMP/scons/bin/python" -m SCons -j "$(sysctl -n hw.ncpu)" platform=macos arch=arm64 target=editor \
             production=yes module_mono_enabled=yes accesskit=no angle=no vulkan=no verbose=no progress=no
       - name: Build its C# assemblies
@@ -39,20 +39,20 @@ jobs:
         run: |
           set -euo pipefail
           # The version of the packages this editor takes for its own.
-          [[ "$GITHUB_REF_NAME" =~ ^rebirth-([0-9]+\.[0-9]+\.[0-9]+)-macos-editor-([0-9]+)$ ]]
-          export REBIRTH_PACKAGE_VERSION="${BASH_REMATCH[1]}-rebirth.${BASH_REMATCH[2]}"
+          [[ "$GITHUB_REF_NAME" =~ ^engine-([0-9]+\.[0-9]+\.[0-9]+)-macos-editor-([0-9]+)$ ]]
+          export ENGINE_PACKAGE_VERSION="${BASH_REMATCH[1]}-engine.${BASH_REMATCH[2]}"
           bin/godot.macos.editor.arm64.mono --headless --generate-mono-glue modules/mono/glue
           python3 modules/mono/build_scripts/build_assemblies.py --godot-output-dir=bin --godot-platform=macos
       - name: Pack the editor
         shell: bash
         run: |
           set -euo pipefail
-          folder=rebirth_editor_macos_arm64
+          folder=engine_editor_macos_arm64
           mkdir -p "$folder" out
           cp bin/godot.macos.editor.arm64.mono "$folder/"
           cp -R bin/GodotSharp "$folder/"
           zip -q -r "out/$folder.zip" "$folder"
-          echo "$GITHUB_REF_NAME: $GITHUB_SHA, BUILD_NAME=rebirth" > out/BUILD-macos-arm64.txt
+          echo "$GITHUB_REF_NAME: $GITHUB_SHA, BUILD_NAME=engine" > out/BUILD-macos-arm64.txt
           (cd out && shasum -a 256 *.zip > SHA256SUMS.txt)
           cat out/BUILD-*.txt out/SHA256SUMS.txt
       - name: Publish the tag's release
@@ -62,4 +62,4 @@ jobs:
         run: |
           set -euo pipefail
           gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" \
-            --notes "Godot's C# editor for macOS (arm64), built from $GITHUB_SHA, which exports Super Metroid Rebirth's macOS release. Its C# packages are those of the editor release of the same number."
+            --notes "Godot's C# editor for macOS (arm64), built from $GITHUB_SHA, which exports our engine's macOS release. Its C# packages are those of the editor release of the same number."

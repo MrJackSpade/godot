@@ -293,7 +293,7 @@ void RasterizerCanvasGLES3::canvas_render_items(RID p_to_render_target, Item *p_
 	if (light_count > 0) {
 		glBindBufferBase(GL_UNIFORM_BUFFER, LIGHT_UNIFORM_LOCATION, state.canvas_instance_data_buffers[state.current_data_buffer_index].light_ubo);
 
-		// Super Metroid Rebirth: copied by glBufferSubData, never mapped. A driver may give no mapping (null), and the
+		// Our engine: copied by glBufferSubData, never mapped. A driver may give no mapping (null), and the
 		// copy into it crashed the game on the Retroid Pocket Classic's Adreno driver (#4796).
 		glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(LightUniform) * light_count, state.light_uniforms);
 
@@ -663,7 +663,7 @@ void RasterizerCanvasGLES3::_render_items(RID p_to_render_target, int p_item_cou
 
 	// Copy over all data needed for rendering.
 	glBindBuffer(GL_ARRAY_BUFFER, state.canvas_instance_data_buffers[state.current_data_buffer_index].instance_buffers[state.current_instance_buffer_index]);
-	// Super Metroid Rebirth: copied by glBufferSubData, never mapped (#4796).
+	// Our engine: copied by glBufferSubData, never mapped (#4796).
 	glBufferSubData(GL_ARRAY_BUFFER, state.last_item_index * sizeof(InstanceData), sizeof(InstanceData) * index, state.instance_data_array);
 
 	glDisable(GL_SCISSOR_TEST);
@@ -1540,7 +1540,7 @@ void RasterizerCanvasGLES3::_add_to_batch(uint32_t &r_index, bool &r_batch_broke
 		// Copy over all data needed for rendering right away
 		// then go back to recording item commands.
 		glBindBuffer(GL_ARRAY_BUFFER, state.canvas_instance_data_buffers[state.current_data_buffer_index].instance_buffers[state.current_instance_buffer_index]);
-		// Super Metroid Rebirth: copied by glBufferSubData, never mapped (#4796).
+		// Our engine: copied by glBufferSubData, never mapped (#4796).
 		glBufferSubData(GL_ARRAY_BUFFER, state.last_item_index * sizeof(InstanceData), sizeof(InstanceData) * r_index, state.instance_data_array);
 		_allocate_instance_buffer();
 		r_index = 0;

@@ -1,18 +1,18 @@
-name: Rebirth editor
+name: Engine editor
 
-# Builds the editor Super Metroid Rebirth's Godot projects are built, checked and exported with
+# Builds the editor our engine's Godot projects are built, checked and exported with
 # (MrJackSpade/SuperMetroidDecomp, Docs/releases.md): Godot's C# editor from this branch, for Windows x86_64 and for Linux
 # x86_64 and arm64, the machines the game's releases are exported on, built as Godot builds its official one
 # (production=yes module_mono_enabled=yes; on Windows with AccessKit, ANGLE, Direct3D 12 and WinRT, each fetched as
 # Godot's own CI fetches it), each with its C# assemblies; and Godot's four C# packages (Godot.NET.Sdk,
-# Godot.SourceGenerators, GodotSharp, GodotSharpEditor) at the version <Godot version>-rebirth.<n> of the tag
-# rebirth-<Godot version>-editor-<n>, which the game's projects name. It publishes them as the tag's release, with their
+# Godot.SourceGenerators, GodotSharp, GodotSharpEditor) at the version <Godot version>-engine.<n> of the tag
+# engine-<Godot version>-editor-<n>, which the game's projects name. It publishes them as the tag's release, with their
 # SHA-256. What it carries over Godot's: a project's resource folders (filesystem/resource_folders), this branch's
 # desktop fixes and its C# fixes. Godot's own CI is not carried on this branch.
 on:
   push:
-    # The macOS editor's tags are rebirth_macos_editor.yml's.
-    tags: ['rebirth-*-editor-*', '!rebirth-*-macos-editor-*']
+    # The macOS editor's tags are engine_macos_editor.yml's.
+    tags: ['engine-*-editor-*', '!engine-*-macos-editor-*']
 
 permissions:
   contents: write
@@ -35,8 +35,8 @@ jobs:
             python "misc/scripts/$script.py"
             if ($LASTEXITCODE) { throw "$script failed with $LASTEXITCODE" }
           }
-          # BUILD_NAME marks the engine as Rebirth's in its version string, which every log prints first.
-          $env:BUILD_NAME = 'rebirth'
+          # BUILD_NAME marks the engine as our engine's in its version string, which every log prints first.
+          $env:BUILD_NAME = 'engine'
           python -m SCons -j $env:NUMBER_OF_PROCESSORS platform=windows arch=x86_64 target=editor `
             production=yes module_mono_enabled=yes angle=yes d3d12=yes verbose=no progress=no
           if ($LASTEXITCODE) { throw "scons failed with $LASTEXITCODE" }
@@ -44,9 +44,9 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          # The tag rebirth-<Godot version>-editor-<n> names the packages' version, <Godot version>-rebirth.<n>.
-          if ($env:GITHUB_REF_NAME -notmatch '^rebirth-(\d+\.\d+\.\d+)-editor-(\d+)$') { throw "The tag $env:GITHUB_REF_NAME is not rebirth-<Godot version>-editor-<n>." }
-          $env:REBIRTH_PACKAGE_VERSION = "$($Matches[1])-rebirth.$($Matches[2])"
+          # The tag engine-<Godot version>-editor-<n> names the packages' version, <Godot version>-engine.<n>.
+          if ($env:GITHUB_REF_NAME -notmatch '^engine-(\d+\.\d+\.\d+)-editor-(\d+)$') { throw "The tag $env:GITHUB_REF_NAME is not engine-<Godot version>-editor-<n>." }
+          $env:ENGINE_PACKAGE_VERSION = "$($Matches[1])-engine.$($Matches[2])"
           $editor = 'bin/godot.windows.editor.x86_64.mono.exe'
           $glue = Start-Process -FilePath $editor -ArgumentList '--headless', '--generate-mono-glue', 'modules/mono/glue' -NoNewWindow -Wait -PassThru
           if ($glue.ExitCode) { throw "Generating the glue failed with $($glue.ExitCode)" }
@@ -57,13 +57,13 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $folder = 'rebirth_editor_windows_x86_64'
+          $folder = 'engine_editor_windows_x86_64'
           New-Item -ItemType Directory -Force $folder, out | Out-Null
           Copy-Item bin/godot.windows.editor.x86_64.mono.exe, bin/godot.windows.editor.x86_64.mono.console.exe $folder
           Copy-Item bin/GodotSharp $folder -Recurse
           Compress-Archive -Path $folder -DestinationPath "out/$folder.zip"
           Copy-Item packages/*.nupkg out
-          "$env:GITHUB_REF_NAME`: $env:GITHUB_SHA, BUILD_NAME=rebirth, angle=yes d3d12=yes, packages $env:GITHUB_REF_NAME" | Set-Content out/BUILD-windows.txt
+          "$env:GITHUB_REF_NAME`: $env:GITHUB_SHA, BUILD_NAME=engine, angle=yes d3d12=yes, packages $env:GITHUB_REF_NAME" | Set-Content out/BUILD-windows.txt
       - uses: actions/upload-artifact@v4
         with:
           name: editor-windows
@@ -93,28 +93,28 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/scons"
           "$RUNNER_TEMP/scons/bin/pip" install --quiet scons==4.10.1
           "$RUNNER_TEMP/scons/bin/python" misc/scripts/install_accesskit.py
-          # BUILD_NAME marks the engine as Rebirth's in its version string, which every log prints first.
-          export BUILD_NAME=rebirth
+          # BUILD_NAME marks the engine as our engine's in its version string, which every log prints first.
+          export BUILD_NAME=engine
           "$RUNNER_TEMP/scons/bin/python" -m SCons -j "$(nproc)" platform=linuxbsd arch=${{ matrix.arch }} target=editor \
             production=yes module_mono_enabled=yes verbose=no progress=no
       - name: Build its C# assemblies
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REF_NAME" =~ ^rebirth-([0-9]+\.[0-9]+\.[0-9]+)-editor-([0-9]+)$ ]]
-          export REBIRTH_PACKAGE_VERSION="${BASH_REMATCH[1]}-rebirth.${BASH_REMATCH[2]}"
+          [[ "$GITHUB_REF_NAME" =~ ^engine-([0-9]+\.[0-9]+\.[0-9]+)-editor-([0-9]+)$ ]]
+          export ENGINE_PACKAGE_VERSION="${BASH_REMATCH[1]}-engine.${BASH_REMATCH[2]}"
           bin/godot.linuxbsd.editor.${{ matrix.arch }}.mono --headless --generate-mono-glue modules/mono/glue
           python3 modules/mono/build_scripts/build_assemblies.py --godot-output-dir=bin --godot-platform=linuxbsd
       - name: Pack the editor
         shell: bash
         run: |
           set -euo pipefail
-          folder=rebirth_editor_linux_${{ matrix.arch }}
+          folder=engine_editor_linux_${{ matrix.arch }}
           mkdir -p "$folder" out
           cp bin/godot.linuxbsd.editor.${{ matrix.arch }}.mono "$folder/"
           cp -r bin/GodotSharp "$folder/"
           zip -q -r "out/$folder.zip" "$folder"
-          echo "$GITHUB_REF_NAME: $GITHUB_SHA, BUILD_NAME=rebirth" > out/BUILD-linux-${{ matrix.arch }}.txt
+          echo "$GITHUB_REF_NAME: $GITHUB_SHA, BUILD_NAME=engine" > out/BUILD-linux-${{ matrix.arch }}.txt
       - uses: actions/upload-artifact@v4
         with:
           name: editor-linux-${{ matrix.arch }}
@@ -139,4 +139,4 @@ jobs:
           (cd out && sha256sum *.zip *.nupkg > SHA256SUMS.txt)
           cat out/BUILD-*.txt out/SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" \
-            --notes "Godot's C# editor (Windows x86_64, Linux x86_64 and arm64) and its four C# packages, built from $GITHUB_SHA, with Super Metroid Rebirth's changes on this branch: a project's resource folders (filesystem/resource_folders), the desktop templates' fixes and the C# fixes."
+            --notes "Godot's C# editor (Windows x86_64, Linux x86_64 and arm64) and its four C# packages, built from $GITHUB_SHA, with our engine's changes on this branch: a project's resource folders (filesystem/resource_folders), the desktop templates' fixes and the C# fixes."
