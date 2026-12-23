@@ -1,6 +1,6 @@
-name: Rebirth macOS template
+name: Engine macOS template
 
-# Builds the engine Super Metroid Rebirth's macOS game runs on (MrJackSpade/SuperMetroidDecomp, Docs/releases.md):
+# Builds the Godot our engine's macOS games run on (MrJackSpade/SuperMetroidDecomp, Docs/releases.md):
 # Godot's C# macOS release export template from this branch, for Apple Silicon (arm64) alone, as Godot builds its official
 # one (production=yes module_mono_enabled=yes, with AccessKit, ANGLE, and Vulkan by MoltenVK, each fetched as Godot's own
 # CI fetches it); and publishes it as the pushed tag's release with its SHA-256. It is the zip Godot's macOS export reads,
@@ -9,7 +9,7 @@ name: Rebirth macOS template
 # Godot's own CI is not carried on this branch.
 on:
   push:
-    tags: ['rebirth-*-macos-template-*']
+    tags: ['engine-*-macos-template-*']
 
 permissions:
   contents: write
@@ -31,8 +31,8 @@ jobs:
           "$RUNNER_TEMP/scons/bin/python" misc/scripts/install_accesskit.py
           "$RUNNER_TEMP/scons/bin/python" misc/scripts/install_angle.py
           sh misc/scripts/install_vulkan_sdk_macos.sh
-          # BUILD_NAME marks the engine as Rebirth's in its version string, which the game's log prints first.
-          export BUILD_NAME=rebirth
+          # BUILD_NAME marks the engine as our engine's in its version string, which the game's log prints first.
+          export BUILD_NAME=engine
           "$RUNNER_TEMP/scons/bin/python" -m SCons -j "$(sysctl -n hw.ncpu)" platform=macos arch=arm64 target=template_release \
             production=yes module_mono_enabled=yes angle=yes vulkan=yes verbose=no progress=no
       - name: Pack it as an export template is packed
@@ -48,7 +48,7 @@ jobs:
           strip "$program"
           [ "$(lipo -archs "$program")" = arm64 ]
           zip -q -r out/macos_release_arm64.zip macos_template.app
-          echo "$GITHUB_REF_NAME: $GITHUB_SHA, BUILD_NAME=rebirth" > out/BUILD.txt
+          echo "$GITHUB_REF_NAME: $GITHUB_SHA, BUILD_NAME=engine" > out/BUILD.txt
           (cd out && shasum -a 256 macos_release_arm64.zip > SHA256SUMS.txt)
           cat out/BUILD.txt out/SHA256SUMS.txt
       - name: Publish the tag's release
@@ -58,4 +58,4 @@ jobs:
         run: |
           set -euo pipefail
           gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" \
-            --notes "Godot's C# macOS release export template (arm64) built from $GITHUB_SHA, as Godot's official one, with Super Metroid Rebirth's fixes on this branch: SDL lets go of a removed controller with 256 buttons or more, and integer stretch works out the letterboxed size in whole numbers."
+            --notes "Godot's C# macOS release export template (arm64) built from $GITHUB_SHA, as Godot's official one, with our engine's fixes on this branch: SDL lets go of a removed controller with 256 buttons or more, and integer stretch works out the letterboxed size in whole numbers."
