@@ -1,6 +1,6 @@
-name: Rebirth desktop templates
+name: Engine desktop templates
 
-# Builds the engine Super Metroid Rebirth's Windows game runs on (MrJackSpade/SuperMetroidDecomp, docs/releases.md):
+# Builds the Godot our engine's Windows games run on (MrJackSpade/SuperMetroidDecomp, docs/releases.md):
 # Godot's C# Windows release export template, x86_64, from this branch, built as Godot builds its official one
 # (production=yes module_mono_enabled=yes, with AccessKit, ANGLE, Direct3D 12 and WinRT, each fetched as Godot's own CI
 # fetches it), and publishes it as the pushed tag's release with its SHA-256. The game offers every renderer the
@@ -8,7 +8,7 @@ name: Rebirth desktop templates
 # ahead of time (NativeAOT) against it. Godot's own CI is not carried on this branch.
 on:
   push:
-    tags: ['rebirth-*-windows-template-*']
+    tags: ['engine-*-windows-template-*']
 
 permissions:
   contents: write
@@ -35,8 +35,8 @@ jobs:
           if ($LASTEXITCODE) { throw "install_d3d12_sdk_windows failed with $LASTEXITCODE" }
           python misc/scripts/install_winrt.py
           if ($LASTEXITCODE) { throw "install_winrt failed with $LASTEXITCODE" }
-          # BUILD_NAME marks the engine as Rebirth's in its version string, which the game's log prints first.
-          $env:BUILD_NAME = 'rebirth'
+          # BUILD_NAME marks the engine as our engine's in its version string, which the game's log prints first.
+          $env:BUILD_NAME = 'engine'
           python -m SCons -j $env:NUMBER_OF_PROCESSORS platform=windows arch=x86_64 target=template_release `
             production=yes module_mono_enabled=yes angle=yes d3d12=yes verbose=no progress=no
           if ($LASTEXITCODE) { throw "scons failed with $LASTEXITCODE" }
@@ -46,7 +46,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force out | Out-Null
           Copy-Item bin/godot.windows.template_release.x86_64.mono.exe out/windows_release_x86_64.exe
-          "$env:GITHUB_REF_NAME`: $env:GITHUB_SHA, BUILD_NAME=rebirth, angle=yes d3d12=yes" | Set-Content out/BUILD.txt
+          "$env:GITHUB_REF_NAME`: $env:GITHUB_SHA, BUILD_NAME=engine, angle=yes d3d12=yes" | Set-Content out/BUILD.txt
           Push-Location out
           (Get-FileHash -Algorithm SHA256 windows_release_x86_64.exe).Hash.ToLowerInvariant() + '  windows_release_x86_64.exe' | Set-Content SHA256SUMS.txt
           Pop-Location
@@ -58,5 +58,5 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           gh release create $env:GITHUB_REF_NAME (Get-ChildItem out).FullName --verify-tag --title $env:GITHUB_REF_NAME `
-            --notes "Godot's C# Windows release export template (x86_64) built from $env:GITHUB_SHA, with ANGLE and Direct3D 12 as Godot's official one, and Super Metroid Rebirth's fixes on this branch: the native file dialog is modal to the window that opened it."
+            --notes "Godot's C# Windows release export template (x86_64) built from $env:GITHUB_SHA, with ANGLE and Direct3D 12 as Godot's official one, and our engine's fixes on this branch: the native file dialog is modal to the window that opened it."
           if ($LASTEXITCODE) { throw "gh release create failed with $LASTEXITCODE" }
