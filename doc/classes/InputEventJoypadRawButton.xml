@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="InputEventJoypadRawButton" inherits="InputEvent" api_type="core" keywords="gamepad, controller" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Represents a physical button of a gamepad being pressed or released, whether or not the gamepad's mapping uses it.
+	</brief_description>
+	<description>
+		Input event type for a gamepad's buttons as the device itself numbers them. It is sent for every button, beside the [InputEventJoypadButton] or [InputEventJoypadMotion] of one the gamepad's mapping uses. A button the mapping does not use sends this event alone.
+		[b]Note:[/b] Only sent where gamepads are read through SDL, on Windows, Linux and macOS.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="button" type="int" setter="set_button" getter="get_button" default="0">
+			The device's own number for the button. It is not a [enum JoyButton].
+		</member>
+		<member name="mapped" type="bool" setter="set_mapped" getter="is_mapped" default="false">
+			If [code]true[/code], the gamepad's mapping uses the button. Always [code]false[/code] for a gamepad with no mapping.
+		</member>
+		<member name="pressed" type="bool" setter="set_pressed" getter="is_pressed" default="false">
+			If [code]true[/code], the button's state is pressed. If [code]false[/code], the button's state is released.
+		</member>
+	</members>
+</class>

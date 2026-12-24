@@ -71,4 +71,5 @@ private:
 	HashMap<SDL_JoystickID, int> sdl_instance_id_to_joypad_id;
 
 	void close_joypad(int p_pad_idx);
+	static bool is_button_mapped(SDL_JoystickID p_instance, int p_button);
 };
