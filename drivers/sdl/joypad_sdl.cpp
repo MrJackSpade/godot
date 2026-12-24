@@ -231,13 +231,21 @@ void JoypadSDL::process_events() {
 
 				case SDL_EVENT_JOYSTICK_BUTTON_UP:
 				case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
-					SKIP_EVENT_FOR_GAMEPAD;
-
 					// Some devices report pressing buttons with indices like 232+, 241+, etc. that are not valid,
 					// so we ignore them here.
 					if (sdl_event.jbutton.button >= (int)JoyButton::MAX) {
 						continue;
 					}
+
+					// The button as the device has it, whether or not the joypad's mapping uses it: SDL sends no gamepad
+					// event for one it does not use.
+					Input::get_singleton()->joy_raw_button(
+							joy_id,
+							sdl_event.jbutton.button,
+							sdl_event.jbutton.down,
+							is_button_mapped(sdl_event.jbutton.which, sdl_event.jbutton.button));
+
+					SKIP_EVENT_FOR_GAMEPAD;
 
 					Input::get_singleton()->joy_button(
 							joy_id,
@@ -302,6 +310,25 @@ void JoypadSDL::process_events() {
 				Vector3(-accel_data[0], -accel_data[1], -accel_data[2]),
 				Vector3(gyro_data[0], gyro_data[1], gyro_data[2]));
 	}
+}
+
+// Whether the mapping SDL has for the joypad uses its button p_button; false for a joypad with no mapping.
+bool JoypadSDL::is_button_mapped(SDL_JoystickID p_instance, int p_button) {
+	SDL_Gamepad *gamepad = SDL_GetGamepadFromID(p_instance);
+	if (gamepad == nullptr) {
+		return false;
+	}
+
+	int count = 0;
+	SDL_GamepadBinding **bindings = SDL_GetGamepadBindings(gamepad, &count);
+	ERR_FAIL_NULL_V_MSG(bindings, false, SDL_GetError());
+
+	bool mapped = false;
+	for (int i = 0; i < count && !mapped; i++) {
+		mapped = bindings[i]->input_type == SDL_GAMEPAD_BINDTYPE_BUTTON && bindings[i]->input.button == p_button;
+	}
+	SDL_free(bindings);
+	return mapped;
 }
 
 void JoypadSDL::close_joypad(int p_pad_idx) {

@@ -368,6 +368,29 @@ public:
 	InputEventType get_type() const final override { return InputEventType::JOY_BUTTON; }
 };
 
+// A physical button of a joypad, by the device's own number for it, and whether the joypad's mapping uses it.
+class InputEventJoypadRawButton : public InputEvent {
+	GDCLASS(InputEventJoypadRawButton, InputEvent);
+
+	int button = 0;
+	bool mapped = false;
+
+protected:
+	static void _bind_methods();
+
+public:
+	void set_button(int p_button);
+	int get_button() const;
+
+	void set_pressed(bool p_pressed);
+
+	void set_mapped(bool p_mapped);
+	bool is_mapped() const;
+
+	virtual String as_text() const override;
+	virtual String _to_string() override;
+};
+
 class InputEventScreenTouch : public InputEventFromWindow {
 	GDCLASS(InputEventScreenTouch, InputEventFromWindow);
 	int index = 0;

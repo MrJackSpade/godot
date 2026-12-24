@@ -1348,6 +1348,51 @@ void InputEventJoypadButton::_bind_methods() {
 
 ///////////////////////////////////
 
+void InputEventJoypadRawButton::set_button(int p_button) {
+	button = p_button;
+	emit_changed();
+}
+
+int InputEventJoypadRawButton::get_button() const {
+	return button;
+}
+
+void InputEventJoypadRawButton::set_pressed(bool p_pressed) {
+	pressed = p_pressed;
+}
+
+void InputEventJoypadRawButton::set_mapped(bool p_mapped) {
+	mapped = p_mapped;
+}
+
+bool InputEventJoypadRawButton::is_mapped() const {
+	return mapped;
+}
+
+String InputEventJoypadRawButton::as_text() const {
+	return vformat(RTR("Joypad Raw Button %d"), button);
+}
+
+String InputEventJoypadRawButton::_to_string() {
+	return vformat("InputEventJoypadRawButton: button=%d, pressed=%s, mapped=%s", button, is_pressed() ? "true" : "false", mapped ? "true" : "false");
+}
+
+void InputEventJoypadRawButton::_bind_methods() {
+	ClassDB::bind_method(D_METHOD("set_button", "button"), &InputEventJoypadRawButton::set_button);
+	ClassDB::bind_method(D_METHOD("get_button"), &InputEventJoypadRawButton::get_button);
+
+	ClassDB::bind_method(D_METHOD("set_pressed", "pressed"), &InputEventJoypadRawButton::set_pressed);
+
+	ClassDB::bind_method(D_METHOD("set_mapped", "mapped"), &InputEventJoypadRawButton::set_mapped);
+	ClassDB::bind_method(D_METHOD("is_mapped"), &InputEventJoypadRawButton::is_mapped);
+
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "button"), "set_button", "get_button");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "pressed"), "set_pressed", "is_pressed");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "mapped"), "set_mapped", "is_mapped");
+}
+
+///////////////////////////////////
+
 void InputEventScreenTouch::set_index(int p_index) {
 	index = p_index;
 }
