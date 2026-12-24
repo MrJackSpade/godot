@@ -1823,6 +1823,23 @@ void Input::joy_motion_sensors(int p_device, const Vector3 &p_accelerometer, con
 	motion->gamepad_motion->ProcessMotion(gyro_degrees.x, gyro_degrees.y, gyro_degrees.z, accel_g.x, accel_g.y, accel_g.z, delta_time);
 }
 
+void Input::joy_raw_button(int p_device, int p_button, bool p_pressed, bool p_mapped) {
+	_THREAD_SAFE_METHOD_;
+
+	if (_should_ignore_joypad_events()) {
+		return;
+	}
+
+	Ref<InputEventJoypadRawButton> ievent;
+	ievent.instantiate();
+	ievent->set_device(p_device);
+	ievent->set_button(p_button);
+	ievent->set_pressed(p_pressed);
+	ievent->set_mapped(p_mapped);
+
+	parse_input_event(ievent);
+}
+
 void Input::_button_event(int p_device, JoyButton p_index, bool p_pressed) {
 	Ref<InputEventJoypadButton> ievent;
 	ievent.instantiate();
