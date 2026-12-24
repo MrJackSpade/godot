@@ -8,7 +8,7 @@ name: Engine editor
 # Godot.SourceGenerators, GodotSharp, GodotSharpEditor) at the version <Godot version>-engine.<n> of the tag
 # engine-<Godot version>-editor-<n>, which the game's projects name. It publishes them as the tag's release, with their
 # SHA-256. What it carries over Godot's: a project's resource folders (filesystem/resource_folders), this branch's
-# desktop fixes and its C# fixes. Godot's own CI is not carried on this branch.
+# desktop fixes and its C# fixes; and it leaves a project's .csproj as it is, where Godot's writes its SDK's version into it. Godot's own CI is not carried on this branch.
 on:
   push:
     # The macOS editor's tags are engine_macos_editor.yml's.

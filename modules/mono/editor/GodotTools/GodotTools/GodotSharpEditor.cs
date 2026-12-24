@@ -437,18 +437,8 @@ namespace GodotTools
                 // Migrate solution from old configuration names to: Debug, ExportDebug and ExportRelease
                 DotNetSolution.MigrateFromOldConfigNames(GodotSharpDirs.ProjectSlnPath);
 
-                var msbuildProject = ProjectUtils.Open(GodotSharpDirs.ProjectCsProjPath)
-                                     ?? throw new InvalidOperationException("Cannot open C# project.");
-
-                ProjectUtils.UpgradeProjectIfNeeded(msbuildProject, GodotSharpDirs.ProjectAssemblyName);
-
-                if (msbuildProject.HasUnsavedChanges)
-                {
-                    // Save a copy of the project before replacing it
-                    FileUtils.SaveBackupCopy(GodotSharpDirs.ProjectCsProjPath);
-
-                    msbuildProject.Save();
-                }
+                // The project file is left as it is. Godot's own editor writes its SDK's version and a target framework
+                // into it; our projects take both as they name them, the SDK's version from one file they all import.
             }
             catch (Exception e)
             {
