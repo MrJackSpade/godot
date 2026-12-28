@@ -1,0 +1,174 @@
+diff --git a/thirdparty/re-spirv/re-spirv.cpp b/thirdparty/re-spirv/re-spirv.cpp
+index 1734593139..42b73ce652 100644
+--- a/thirdparty/re-spirv/re-spirv.cpp
++++ b/thirdparty/re-spirv/re-spirv.cpp
+@@ -1842,11 +1842,9 @@ namespace respv {
+         thread_local std::vector<uint32_t> loopMergeBlockStack;
+         thread_local std::vector<uint32_t> loopMergeInstructionStack;
+         thread_local std::vector<bool> preOrderVisitedBlocks;
+-        thread_local std::vector<bool> postOrderVisitedBlocks;
+         loopMergeBlockStack.clear();
+         loopMergeInstructionStack.clear();
+         preOrderVisitedBlocks.clear();
+-        postOrderVisitedBlocks.clear();
+ 
+         bool foundOpSwitch = false;
+         const uint32_t *dataWords = reinterpret_cast<const uint32_t *>(pData);
+@@ -2039,8 +2037,9 @@ namespace respv {
+             }
+         }
+         
+-        // Do a pre-order and post-order traversal of the tree starting from each function. These indices are
+-        // later used to figure out whether instructions dominate other instructions when doing optimizations.
++        // Number the blocks by a pre-order and post-order traversal of each function's dominator tree. The indices
++        // will be later used to figure out whether instructions dominate other instructions on optimizations. The
++        // blocks are first traversed in the order they lead to each other, only to find that tree.
+         thread_local std::vector<uint32_t> blockIndexStack;
+         thread_local std::vector<uint32_t> blockAdjacentStack;
+         uint32_t preOrderIndex = 0;
+@@ -2048,12 +2047,26 @@ namespace respv {
+         blockPreOrderIndices.resize(blocks.size(), 0);
+         blockPostOrderIndices.resize(blocks.size(), 0);
+         preOrderVisitedBlocks.resize(blocks.size(), false);
+-        postOrderVisitedBlocks.resize(blocks.size(), false);
++
++        thread_local std::vector<uint32_t> blockTraversalIndices;
++        thread_local std::vector<uint32_t> blockImmediateDominators;
++        thread_local std::vector<uint32_t> traversedBlocks;
++        thread_local std::vector<uint32_t> dominatedListIndices;
++        thread_local std::vector<uint32_t> dominatedNextIndices;
++        blockTraversalIndices.clear();
++        blockImmediateDominators.clear();
++        dominatedListIndices.clear();
++        dominatedNextIndices.clear();
++        blockTraversalIndices.resize(blocks.size(), UINT32_MAX);
++        blockImmediateDominators.resize(blocks.size(), UINT32_MAX);
++        dominatedListIndices.resize(blocks.size(), UINT32_MAX);
++        dominatedNextIndices.resize(blocks.size(), UINT32_MAX);
+         for (uint32_t i = 0; i < uint32_t(functions.size()); i++) {
+             const Function &function = functions[i];
+             const Instruction &functionLabelInstruction = instructions[function.labelInstructionIndex];
+             blockIndexStack.clear();
+             blockAdjacentStack.clear();
++            traversedBlocks.clear();
+             blockIndexStack.emplace_back(functionLabelInstruction.blockIndex);
+             blockAdjacentStack.emplace_back(UINT32_MAX);
+             while (!blockIndexStack.empty()) {
+@@ -2064,31 +2077,110 @@ namespace respv {
+ 
+                 uint32_t terminatorInstructorIndex = blocks[blockIndex].terminatorInstructionIndex;
+                 if (!preOrderVisitedBlocks[blockIndex]) {
+-                    blockPreOrderIndices[blockIndex] = preOrderIndex++;
+                     blockAdjacentIndex = instructionAdjacentListIndices[terminatorInstructorIndex];
+                     preOrderVisitedBlocks[blockIndex] = true;
+                 }
+ 
+-                if ((blockAdjacentIndex == UINT32_MAX) && !postOrderVisitedBlocks[blockIndex]) {
+-                    blockPostOrderIndices[blockIndex] = postOrderIndex++;
+-                    postOrderVisitedBlocks[blockIndex] = true;
+-                }
+-                
++                bool adjacentBlockFound = false;
+                 while (blockAdjacentIndex != UINT32_MAX) {
+                     const ListNode &adjacentListNode = listNodes[blockAdjacentIndex];
+                     const Instruction &adjacentInstruction = instructions[adjacentListNode.instructionIndex];
+                     SpvOp adjacentOpCode = SpvOp(dataWords[adjacentInstruction.wordIndex] & 0xFFFFU);
+-                    if (adjacentOpCode == SpvOpLabel) {
++                    // A block that was already visited must not be visited again: the target of a loop's back edge would be
++                    // numbered before the blocks it leads to.
++                    if ((adjacentOpCode == SpvOpLabel) && !preOrderVisitedBlocks[adjacentInstruction.blockIndex]) {
+                         blockIndexStack.emplace_back(blockIndex);
+                         blockAdjacentStack.emplace_back(adjacentListNode.nextListIndex);
+                         blockIndexStack.emplace_back(adjacentInstruction.blockIndex);
+                         blockAdjacentStack.emplace_back(UINT32_MAX);
+                         blockAdjacentIndex = UINT32_MAX;
++                        adjacentBlockFound = true;
+                     }
+                     else {
+                         blockAdjacentIndex = adjacentListNode.nextListIndex;
+                     }
+                 }
++
++                // The block is numbered once every block it leads to has been.
++                if (!adjacentBlockFound) {
++                    blockTraversalIndices[blockIndex] = uint32_t(traversedBlocks.size());
++                    traversedBlocks.emplace_back(blockIndex);
++                }
++            }
++
++            // Being visited through another block does not mean being dominated by it, as there can be other paths that
++            // lead to the block. Find the immediate dominators by propagating them in reverse post-order until none change
++            // (Cooper, Harvey and Kennedy, "A Simple, Fast Dominance Algorithm").
++            const uint32_t entryBlockIndex = functionLabelInstruction.blockIndex;
++            blockImmediateDominators[entryBlockIndex] = entryBlockIndex;
++            bool dominatorsChanged = true;
++            while (dominatorsChanged) {
++                dominatorsChanged = false;
++                for (size_t j = traversedBlocks.size(); j > 0; j--) {
++                    const uint32_t blockIndex = traversedBlocks[j - 1];
++                    uint32_t listIndex = instructionAdjacentListIndices[blocks[blockIndex].terminatorInstructionIndex];
++                    while (listIndex != UINT32_MAX) {
++                        const ListNode &listNode = listNodes[listIndex];
++                        const Instruction &adjacentInstruction = instructions[listNode.instructionIndex];
++                        listIndex = listNode.nextListIndex;
++
++                        if (SpvOp(dataWords[adjacentInstruction.wordIndex] & 0xFFFFU) != SpvOpLabel) {
++                            continue;
++                        }
++
++                        // Blocks of different functions share no dominator to reach.
++                        const uint32_t adjacentTraversalIndex = blockTraversalIndices[adjacentInstruction.blockIndex];
++                        if ((adjacentTraversalIndex >= traversedBlocks.size()) || (traversedBlocks[adjacentTraversalIndex] != adjacentInstruction.blockIndex)) {
++                            fprintf(stderr, "SPIR-V Parsing error. Branch to a block of another function.\n");
++                            return false;
++                        }
++
++                        // Walk up from both blocks until reaching the closest dominator they share.
++                        uint32_t &immediateDominator = blockImmediateDominators[adjacentInstruction.blockIndex];
++                        uint32_t sharedDominator = blockIndex;
++                        uint32_t otherDominator = (immediateDominator != UINT32_MAX) ? immediateDominator : blockIndex;
++                        while (sharedDominator != otherDominator) {
++                            if (blockTraversalIndices[sharedDominator] < blockTraversalIndices[otherDominator]) {
++                                sharedDominator = blockImmediateDominators[sharedDominator];
++                            }
++                            else {
++                                otherDominator = blockImmediateDominators[otherDominator];
++                            }
++                        }
++
++                        if (immediateDominator != sharedDominator) {
++                            immediateDominator = sharedDominator;
++                            dominatorsChanged = true;
++                        }
++                    }
++                }
++            }
++
++            // Number the blocks by traversing the dominator tree, so that a block dominates another one only if the range of
++            // its indices contains the other's.
++            for (uint32_t blockIndex : traversedBlocks) {
++                if (blockIndex != entryBlockIndex) {
++                    uint32_t &dominatedListIndex = dominatedListIndices[blockImmediateDominators[blockIndex]];
++                    dominatedNextIndices[blockIndex] = dominatedListIndex;
++                    dominatedListIndex = blockIndex;
++                }
++            }
++
++            blockIndexStack.clear();
++            blockIndexStack.emplace_back(entryBlockIndex);
++            blockPreOrderIndices[entryBlockIndex] = preOrderIndex++;
++            while (!blockIndexStack.empty()) {
++                const uint32_t blockIndex = blockIndexStack.back();
++                const uint32_t dominatedIndex = dominatedListIndices[blockIndex];
++                if (dominatedIndex != UINT32_MAX) {
++                    dominatedListIndices[blockIndex] = dominatedNextIndices[dominatedIndex];
++                    blockPreOrderIndices[dominatedIndex] = preOrderIndex++;
++                    blockIndexStack.emplace_back(dominatedIndex);
++                }
++                else {
++                    blockPostOrderIndices[blockIndex] = postOrderIndex++;
++                    blockIndexStack.pop_back();
++                }
+             }
+         }
+ 

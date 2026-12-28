@@ -961,6 +961,10 @@ Files extracted from upstream source:
 - `re-spirv.h`
 - `LICENSE`
 
+Patches:
+
+- `0001-fix-dominators.patch` (SuperMetroidDecomp #5799)
+
 
 ## rvo2
 
