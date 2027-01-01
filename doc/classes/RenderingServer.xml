@@ -520,6 +520,15 @@
 				Sets the [CanvasItem] to copy a rect to the backbuffer.
 			</description>
 		</method>
+		<method name="canvas_item_set_copy_to_backbuffer_kept">
+			<return type="void" />
+			<param index="0" name="item" type="RID" />
+			<param index="1" name="name" type="StringName" />
+			<param index="2" name="put_back" type="bool" />
+			<description>
+				For a [CanvasItem] that copies to the backbuffer (see [method canvas_item_set_copy_to_backbuffer]), keeps what it copies as [param name], or, if [param put_back] is [code]true[/code], puts the copy kept as [param name] back into the backbuffer in place of copying the screen. An empty [param name] keeps nothing. The node equivalent is [member BackBufferCopy.kept_name].
+			</description>
+		</method>
 		<method name="canvas_item_set_custom_rect">
 			<return type="void" />
 			<param index="0" name="item" type="RID" />
