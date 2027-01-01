@@ -4250,6 +4250,12 @@ void TextureStorage::_clear_render_target(RenderTarget *rt) {
 		rt->backbuffer_uniform_set = RID(); //chain deleted
 	}
 
+	// Kept at the target's size: those still kept are made again at its new one as they are next kept.
+	for (const KeyValue<StringName, RenderTarget::KeptBackBuffer> &kept : rt->kept_back_buffers) {
+		RD::get_singleton()->free_rid(kept.value.texture); // Its framebuffer goes with it.
+	}
+	rt->kept_back_buffers.clear();
+
 	_render_target_clear_sdf(rt);
 
 	rt->color = RID();
@@ -5215,6 +5221,71 @@ void TextureStorage::render_target_gen_back_buffer_mipmaps(RID p_render_target, 
 		prev_texture = mipmap;
 	}
 	RD::get_singleton()->draw_command_end_label();
+}
+
+void TextureStorage::_copy_whole_render_target_texture(RenderTarget *rt, RID p_from, RID p_to, RID p_to_framebuffer) {
+	CopyEffects *copy_effects = CopyEffects::get_singleton();
+	ERR_FAIL_NULL(copy_effects);
+
+	// As the screen is copied into the back buffer.
+	Rect2i region(Point2i(), rt->size);
+	if (RendererSceneRenderRD::get_singleton()->_render_buffers_can_be_storage()) {
+		copy_effects->copy_to_rect(p_from, p_to, region, false, false, false, !rt->use_hdr, true);
+	} else {
+		copy_effects->copy_to_fb_rect(p_from, p_to_framebuffer, region, false, false, false, false, RID(), false, true, false, false, Rect2(0, 0, 1, 1));
+	}
+}
+
+void TextureStorage::render_target_keep_back_buffer(RID p_render_target, const StringName &p_name) {
+	RenderTarget *rt = render_target_owner.get_or_null(p_render_target);
+	ERR_FAIL_NULL(rt);
+	ERR_FAIL_COND_MSG(!rt->backbuffer.is_valid(), "The back buffer is kept once it has been copied.");
+
+	RenderTarget::KeptBackBuffer *kept = rt->kept_back_buffers.getptr(p_name);
+	if (kept == nullptr) {
+		RD::TextureFormat tf;
+		tf.format = rt->color_format;
+		tf.width = rt->size.width;
+		tf.height = rt->size.height;
+		tf.texture_type = RD::TEXTURE_TYPE_2D;
+		tf.usage_bits = RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RD::TEXTURE_USAGE_STORAGE_BIT | RD::TEXTURE_USAGE_SAMPLING_BIT;
+
+		RenderTarget::KeptBackBuffer made;
+		made.texture = RD::get_singleton()->texture_create(tf, RD::TextureView());
+		RD::get_singleton()->set_resource_name(made.texture, "Kept Back Buffer " + String(p_name));
+		Vector<RID> fb_tex;
+		fb_tex.push_back(made.texture);
+		made.framebuffer = RD::get_singleton()->framebuffer_create(fb_tex);
+		kept = &rt->kept_back_buffers.insert(p_name, made)->value;
+	}
+
+	_copy_whole_render_target_texture(rt, rt->backbuffer_mipmap0, kept->texture, kept->framebuffer);
+}
+
+void TextureStorage::render_target_put_back_kept_back_buffer(RID p_render_target, const StringName &p_name, bool p_gen_mipmaps) {
+	RenderTarget *rt = render_target_owner.get_or_null(p_render_target);
+	ERR_FAIL_NULL(rt);
+	const RenderTarget::KeptBackBuffer *kept = rt->kept_back_buffers.getptr(p_name);
+	ERR_FAIL_NULL_MSG(kept, vformat("No copy of the back buffer is kept as \"%s\" in this render target.", p_name));
+
+	if (!rt->backbuffer.is_valid()) {
+		_create_render_target_backbuffer(rt);
+	}
+	_copy_whole_render_target_texture(rt, kept->texture, rt->backbuffer_mipmap0, rt->backbuffer_fb);
+	if (p_gen_mipmaps) {
+		render_target_gen_back_buffer_mipmaps(p_render_target, Rect2i());
+	}
+}
+
+void TextureStorage::render_target_free_kept_back_buffer(const StringName &p_name) {
+	for (const RID &owned : render_target_owner.get_owned_list()) {
+		RenderTarget *rt = render_target_owner.get_or_null(owned);
+		HashMap<StringName, RenderTarget::KeptBackBuffer>::Iterator kept = rt->kept_back_buffers.find(p_name);
+		if (kept) {
+			RD::get_singleton()->free_rid(kept->value.texture); // Its framebuffer goes with it.
+			rt->kept_back_buffers.remove(kept);
+		}
+	}
 }
 
 RID TextureStorage::render_target_get_framebuffer_uniform_set(RID p_render_target) {
