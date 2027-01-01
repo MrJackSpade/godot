@@ -714,6 +714,7 @@ public:
 	virtual void set_shadow_texture_size(int p_size) override;
 
 	void set_debug_redraw(bool p_enabled, double p_time, const Color &p_color) override;
+	void free_kept_back_buffer(const StringName &p_name) override;
 	uint32_t get_pipeline_compilations(RSE::PipelineSource p_source) override;
 
 	void set_time(double p_time);

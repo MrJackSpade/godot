@@ -746,6 +746,8 @@ void RendererCanvasRenderRD::canvas_render_items(RID p_to_render_target, Item *p
 	Rect2 back_buffer_rect;
 	bool backbuffer_copy = false;
 	bool backbuffer_gen_mipmaps = false;
+	// The copy of the item that asks for the copy, where it keeps what it copies or puts back a kept one.
+	const Item::CopyBackBuffer *backbuffer_kept = nullptr;
 
 	Item *canvas_group_owner = nullptr;
 	bool skip_item = false;
@@ -762,6 +764,7 @@ void RendererCanvasRenderRD::canvas_render_items(RID p_to_render_target, Item *p
 	while (ci) {
 		if (ci->copy_back_buffer && canvas_group_owner == nullptr) {
 			backbuffer_copy = true;
+			backbuffer_kept = ci->copy_back_buffer->kept == StringName() ? nullptr : ci->copy_back_buffer;
 
 			if (ci->copy_back_buffer->full) {
 				back_buffer_rect = Rect2();
@@ -833,6 +836,7 @@ void RendererCanvasRenderRD::canvas_render_items(RID p_to_render_target, Item *p
 				}
 
 				backbuffer_copy = false;
+				backbuffer_kept = nullptr;
 				canvas_group_owner = ci->canvas_group_owner; //continue until owner found
 			}
 
@@ -876,9 +880,17 @@ void RendererCanvasRenderRD::canvas_render_items(RID p_to_render_target, Item *p
 			_render_batch_items(to_render_target, item_count, canvas_transform_inverse, p_light_list, r_sdf_used, false, r_render_info);
 			item_count = 0;
 
-			texture_storage->render_target_copy_to_back_buffer(p_to_render_target, back_buffer_rect, backbuffer_gen_mipmaps);
+			if (backbuffer_kept != nullptr && backbuffer_kept->put_back) {
+				texture_storage->render_target_put_back_kept_back_buffer(p_to_render_target, backbuffer_kept->kept, backbuffer_gen_mipmaps);
+			} else {
+				texture_storage->render_target_copy_to_back_buffer(p_to_render_target, back_buffer_rect, backbuffer_gen_mipmaps);
+				if (backbuffer_kept != nullptr) {
+					texture_storage->render_target_keep_back_buffer(p_to_render_target, backbuffer_kept->kept);
+				}
+			}
 
 			backbuffer_copy = false;
+			backbuffer_kept = nullptr;
 			material_screen_texture_cached = true; // After a backbuffer copy, screen texture makes no further copies.
 			material_screen_texture_mipmaps_cached = backbuffer_gen_mipmaps;
 			backbuffer_gen_mipmaps = false;
@@ -2176,6 +2188,10 @@ void RendererCanvasRenderRD::set_debug_redraw(bool p_enabled, double p_time, con
 	debug_redraw = p_enabled;
 	debug_redraw_time = p_time;
 	debug_redraw_color = p_color;
+}
+
+void RendererCanvasRenderRD::free_kept_back_buffer(const StringName &p_name) {
+	RendererRD::TextureStorage::get_singleton()->render_target_free_kept_back_buffer(p_name);
 }
 
 uint32_t RendererCanvasRenderRD::get_pipeline_compilations(RSE::PipelineSource p_source) {

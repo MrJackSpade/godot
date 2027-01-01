@@ -33,6 +33,7 @@
 #ifdef GLES3_ENABLED
 
 #include "core/io/image.h"
+#include "core/templates/hash_map.h"
 #include "core/templates/rb_map.h"
 #include "core/templates/rid_owner.h"
 #include "drivers/gles3/shaders/canvas_sdf.glsl.gen.h"
@@ -360,6 +361,13 @@ struct RenderTarget {
 	GLuint backbuffer_depth = 0;
 	bool depth_has_stencil = true;
 
+	// The copies of the back buffer kept by name, each as large as the target, for a canvas item to put back later.
+	struct KeptBackBuffer {
+		GLuint texture = 0;
+		GLuint fbo = 0;
+	};
+	HashMap<StringName, KeptBackBuffer> kept_back_buffers;
+
 	Size2i velocity_target_size;
 
 	bool hdr = false; // For Compatibility this effects both 2D and 3D rendering!
@@ -474,6 +482,7 @@ private:
 	void _update_render_target_color(RenderTarget *rt);
 	void _update_render_target_velocity(RenderTarget *rt);
 	void _create_render_target_backbuffer(RenderTarget *rt);
+	void _free_kept_back_buffer(RenderTarget::KeptBackBuffer &p_kept);
 	void _render_target_allocate_sdf(RenderTarget *rt);
 	void _render_target_clear_sdf(RenderTarget *rt);
 	Rect2i _render_target_get_sdf_rect(const RenderTarget *rt) const;
@@ -727,6 +736,9 @@ public:
 	void render_target_copy_to_back_buffer(RID p_render_target, const Rect2i &p_region, bool p_gen_mipmaps);
 	void render_target_clear_back_buffer(RID p_render_target, const Rect2i &p_region, const Color &p_color);
 	void render_target_gen_back_buffer_mipmaps(RID p_render_target, const Rect2i &p_region);
+	void render_target_keep_back_buffer(RID p_render_target, const StringName &p_name);
+	void render_target_put_back_kept_back_buffer(RID p_render_target, const StringName &p_name, bool p_gen_mipmaps);
+	void render_target_free_kept_back_buffer(const StringName &p_name);
 
 	virtual void render_target_set_vrs_mode(RID p_render_target, RSE::ViewportVRSMode p_mode) override {}
 	virtual RSE::ViewportVRSMode render_target_get_vrs_mode(RID p_render_target) const override { return RSE::VIEWPORT_VRS_DISABLED; }

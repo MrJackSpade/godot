@@ -428,6 +428,13 @@ private:
 		RID framebuffer_uniform_set;
 		RID backbuffer_uniform_set;
 
+		// The copies of the back buffer kept by name, each as large as the target, for a canvas item to put back later.
+		struct KeptBackBuffer {
+			RID texture;
+			RID framebuffer;
+		};
+		HashMap<StringName, KeptBackBuffer> kept_back_buffers;
+
 		RID sdf_buffer_write;
 		RID sdf_buffer_write_fb;
 		RID sdf_buffer_process[2];
@@ -501,6 +508,7 @@ private:
 	void _clear_render_target(RenderTarget *rt);
 	void _update_render_target(RenderTarget *rt);
 	void _create_render_target_backbuffer(RenderTarget *rt);
+	void _copy_whole_render_target_texture(RenderTarget *rt, RID p_from, RID p_to, RID p_to_framebuffer);
 	void _render_target_allocate_sdf(RenderTarget *rt);
 	void _render_target_clear_sdf(RenderTarget *rt);
 	Rect2i _render_target_get_sdf_rect(const RenderTarget *rt) const;
@@ -873,6 +881,9 @@ public:
 	void render_target_copy_to_back_buffer(RID p_render_target, const Rect2i &p_region, bool p_gen_mipmaps);
 	void render_target_clear_back_buffer(RID p_render_target, const Rect2i &p_region, const Color &p_color);
 	void render_target_gen_back_buffer_mipmaps(RID p_render_target, const Rect2i &p_region);
+	void render_target_keep_back_buffer(RID p_render_target, const StringName &p_name);
+	void render_target_put_back_kept_back_buffer(RID p_render_target, const StringName &p_name, bool p_gen_mipmaps);
+	void render_target_free_kept_back_buffer(const StringName &p_name);
 	RID render_target_get_back_buffer_uniform_set(RID p_render_target, RID p_base_shader);
 
 	virtual void render_target_request_clear(RID p_render_target, const Color &p_clear_color) override;

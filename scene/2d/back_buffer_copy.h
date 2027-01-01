@@ -39,12 +39,14 @@ public:
 	enum CopyMode {
 		COPY_MODE_DISABLED,
 		COPY_MODE_RECT,
-		COPY_MODE_VIEWPORT
+		COPY_MODE_VIEWPORT,
+		COPY_MODE_KEPT
 	};
 
 private:
 	Rect2 rect = Rect2(-100, -100, 200, 200);
 	CopyMode copy_mode = COPY_MODE_RECT;
+	StringName kept_name;
 
 	void _update_copy_mode();
 
@@ -64,6 +66,9 @@ public:
 
 	void set_copy_mode(CopyMode p_mode);
 	CopyMode get_copy_mode() const;
+
+	void set_kept_name(const StringName &p_name);
+	StringName get_kept_name() const;
 
 	BackBufferCopy();
 	~BackBufferCopy();

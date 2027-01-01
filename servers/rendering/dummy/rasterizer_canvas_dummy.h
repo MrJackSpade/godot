@@ -55,6 +55,7 @@ public:
 	void update() override {}
 
 	virtual void set_debug_redraw(bool p_enabled, double p_time, const Color &p_color) override {}
+	virtual void free_kept_back_buffer(const StringName &p_name) override {}
 	virtual uint32_t get_pipeline_compilations(RSE::PipelineSource p_source) override { return 0; }
 
 	RasterizerCanvasDummy() {}
