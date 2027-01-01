@@ -41,10 +41,18 @@ void BackBufferCopy::_update_copy_mode() {
 		} break;
 		case COPY_MODE_RECT: {
 			RS::get_singleton()->canvas_item_set_copy_to_backbuffer(get_canvas_item(), true, rect);
+			RS::get_singleton()->canvas_item_set_copy_to_backbuffer_kept(get_canvas_item(), kept_name, false);
 		} break;
 		case COPY_MODE_VIEWPORT: {
 			RS::get_singleton()->canvas_item_set_copy_to_backbuffer(get_canvas_item(), true, Rect2());
-
+			RS::get_singleton()->canvas_item_set_copy_to_backbuffer_kept(get_canvas_item(), kept_name, false);
+		} break;
+		case COPY_MODE_KEPT: {
+			// With no name there is nothing to put back, and nothing is copied.
+			RS::get_singleton()->canvas_item_set_copy_to_backbuffer(get_canvas_item(), kept_name != StringName(), Rect2());
+			if (kept_name != StringName()) {
+				RS::get_singleton()->canvas_item_set_copy_to_backbuffer_kept(get_canvas_item(), kept_name, true);
+			}
 		} break;
 	}
 }
@@ -83,11 +91,23 @@ BackBufferCopy::CopyMode BackBufferCopy::get_copy_mode() const {
 	return copy_mode;
 }
 
+void BackBufferCopy::set_kept_name(const StringName &p_name) {
+	kept_name = p_name;
+	_update_copy_mode();
+}
+
+StringName BackBufferCopy::get_kept_name() const {
+	return kept_name;
+}
+
 void BackBufferCopy::_validate_property(PropertyInfo &p_property) const {
 	if (!Engine::get_singleton()->is_editor_hint()) {
 		return;
 	}
 	if (copy_mode != COPY_MODE_RECT && p_property.name == "rect") {
+		p_property.usage = PROPERTY_USAGE_NO_EDITOR;
+	}
+	if (copy_mode == COPY_MODE_DISABLED && p_property.name == "kept_name") {
 		p_property.usage = PROPERTY_USAGE_NO_EDITOR;
 	}
 }
@@ -99,12 +119,17 @@ void BackBufferCopy::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_copy_mode", "copy_mode"), &BackBufferCopy::set_copy_mode);
 	ClassDB::bind_method(D_METHOD("get_copy_mode"), &BackBufferCopy::get_copy_mode);
 
-	ADD_PROPERTY(PropertyInfo(Variant::INT, "copy_mode", PROPERTY_HINT_ENUM, "Disabled,Rect,Viewport"), "set_copy_mode", "get_copy_mode");
+	ClassDB::bind_method(D_METHOD("set_kept_name", "name"), &BackBufferCopy::set_kept_name);
+	ClassDB::bind_method(D_METHOD("get_kept_name"), &BackBufferCopy::get_kept_name);
+
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "copy_mode", PROPERTY_HINT_ENUM, "Disabled,Rect,Viewport,Kept"), "set_copy_mode", "get_copy_mode");
 	ADD_PROPERTY(PropertyInfo(Variant::RECT2, "rect", PROPERTY_HINT_NONE, "suffix:px"), "set_rect", "get_rect");
+	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "kept_name"), "set_kept_name", "get_kept_name");
 
 	BIND_ENUM_CONSTANT(COPY_MODE_DISABLED);
 	BIND_ENUM_CONSTANT(COPY_MODE_RECT);
 	BIND_ENUM_CONSTANT(COPY_MODE_VIEWPORT);
+	BIND_ENUM_CONSTANT(COPY_MODE_KEPT);
 }
 
 BackBufferCopy::BackBufferCopy() {

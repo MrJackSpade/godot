@@ -391,6 +391,8 @@ public:
 		}
 	}
 
+	virtual void free_kept_back_buffer(const StringName &p_name) override;
+
 	virtual uint32_t get_pipeline_compilations(RSE::PipelineSource p_source) override { return 0; }
 
 	static RasterizerCanvasGLES3 *get_singleton();

@@ -14,6 +14,10 @@
 		<member name="copy_mode" type="int" setter="set_copy_mode" getter="get_copy_mode" enum="BackBufferCopy.CopyMode" default="1">
 			Buffer mode.
 		</member>
+		<member name="kept_name" type="StringName" setter="set_kept_name" getter="get_kept_name" default="&amp;&quot;&quot;">
+			With [constant COPY_MODE_RECT] or [constant COPY_MODE_VIEWPORT], the name the buffer is kept as once it is copied, for a [BackBufferCopy] drawn after it in the same viewport to put back with [constant COPY_MODE_KEPT]. Later copies of the screen do not change what is kept. Nothing is kept where it is empty. With [constant COPY_MODE_KEPT], the name of the kept copy put back.
+			A copy is kept for as long as a [BackBufferCopy] keeps one by its name, and is as large as the viewport. Only one copy is kept by a name: a second [BackBufferCopy] keeping one by the same name replaces it as it is drawn.
+		</member>
 		<member name="rect" type="Rect2" setter="set_rect" getter="get_rect" default="Rect2(-100, -100, 200, 200)">
 			The area covered by the [BackBufferCopy]. Only used if [member copy_mode] is [constant COPY_MODE_RECT].
 		</member>
@@ -27,6 +31,9 @@
 		</constant>
 		<constant name="COPY_MODE_VIEWPORT" value="2" enum="CopyMode">
 			[BackBufferCopy] buffers the entire screen.
+		</constant>
+		<constant name="COPY_MODE_KEPT" value="3" enum="CopyMode">
+			[BackBufferCopy] puts the copy kept as [member kept_name] back into the buffer, in place of copying the screen, so that what is drawn after it reads the screen as it was when that copy was made, whatever was copied between. It puts back nothing where [member kept_name] is empty, or where no copy is kept by that name in the viewport it is drawn in, which is an error.
 		</constant>
 	</constants>
 </class>

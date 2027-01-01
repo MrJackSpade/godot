@@ -218,6 +218,10 @@ private:
 	RendererCanvasRender::Item **z_list;
 	RendererCanvasRender::Item **z_last_list;
 
+	// How many canvas items keep a copy of the back buffer by each name. The copies of a name no item keeps are freed.
+	HashMap<StringName, uint32_t> back_buffer_keepers;
+	void _stop_keeping_back_buffer(Item *p_item);
+
 	Transform2D _current_camera_transform;
 
 public:
@@ -284,6 +288,7 @@ public:
 	void canvas_item_set_z_index(RID p_item, int p_z);
 	void canvas_item_set_z_as_relative_to_parent(RID p_item, bool p_enable);
 	void canvas_item_set_copy_to_backbuffer(RID p_item, bool p_enable, const Rect2 &p_rect);
+	void canvas_item_set_copy_to_backbuffer_kept(RID p_item, const StringName &p_name, bool p_put_back);
 	void canvas_item_attach_skeleton(RID p_item, RID p_skeleton);
 
 	void canvas_item_clear(RID p_item);
