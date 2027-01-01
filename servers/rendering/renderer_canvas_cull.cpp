@@ -1932,6 +1932,7 @@ void RendererCanvasCull::canvas_item_set_copy_to_backbuffer(RID p_item, bool p_e
 		canvas_item->copy_back_buffer = memnew(RendererCanvasRender::Item::CopyBackBuffer);
 	}
 	if (!p_enable && (canvas_item->copy_back_buffer != nullptr)) {
+		_stop_keeping_back_buffer(canvas_item);
 		memdelete(canvas_item->copy_back_buffer);
 		canvas_item->copy_back_buffer = nullptr;
 	}
@@ -1939,6 +1940,35 @@ void RendererCanvasCull::canvas_item_set_copy_to_backbuffer(RID p_item, bool p_e
 	if (p_enable) {
 		canvas_item->copy_back_buffer->rect = p_rect;
 		canvas_item->copy_back_buffer->full = p_rect == Rect2();
+	}
+}
+
+void RendererCanvasCull::_stop_keeping_back_buffer(Item *p_item) {
+	RendererCanvasRender::Item::CopyBackBuffer *copy = p_item->copy_back_buffer;
+	if (copy == nullptr || copy->kept == StringName() || copy->put_back) {
+		return;
+	}
+
+	HashMap<StringName, uint32_t>::Iterator keepers = back_buffer_keepers.find(copy->kept);
+	ERR_FAIL_COND(!keepers);
+	if (--keepers->value == 0) {
+		back_buffer_keepers.remove(keepers);
+		RSG::canvas_render->free_kept_back_buffer(copy->kept);
+	}
+	copy->kept = StringName();
+}
+
+void RendererCanvasCull::canvas_item_set_copy_to_backbuffer_kept(RID p_item, const StringName &p_name, bool p_put_back) {
+	Item *canvas_item = canvas_item_owner.get_or_null(p_item);
+	ERR_FAIL_NULL(canvas_item);
+	ERR_FAIL_NULL_MSG(canvas_item->copy_back_buffer, "Only a canvas item that copies to the back buffer keeps a copy of it or puts one back.");
+	ERR_FAIL_COND_MSG(p_put_back && p_name == StringName(), "A copy of the back buffer put back is named.");
+
+	_stop_keeping_back_buffer(canvas_item);
+	canvas_item->copy_back_buffer->kept = p_name;
+	canvas_item->copy_back_buffer->put_back = p_put_back;
+	if (p_name != StringName() && !p_put_back) {
+		back_buffer_keepers[p_name]++;
 	}
 }
 
@@ -2669,6 +2699,8 @@ bool RendererCanvasCull::free(RID p_rid) {
 			memdelete(canvas_item->canvas_group);
 			canvas_item->canvas_group = nullptr;
 		}
+
+		_stop_keeping_back_buffer(canvas_item);
 
 		canvas_item_owner.free(p_rid);
 

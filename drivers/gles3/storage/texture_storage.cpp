@@ -2896,7 +2896,19 @@ void TextureStorage::_clear_render_target(RenderTarget *rt) {
 		GLES3::Utilities::get_singleton()->texture_free_data(rt->backbuffer_depth);
 		rt->backbuffer_depth = 0;
 	}
+	// Kept at the target's size: those still kept are made again at its new one as they are next kept.
+	for (KeyValue<StringName, RenderTarget::KeptBackBuffer> &kept : rt->kept_back_buffers) {
+		_free_kept_back_buffer(kept.value);
+	}
+	rt->kept_back_buffers.clear();
 	_render_target_clear_sdf(rt);
+}
+
+void TextureStorage::_free_kept_back_buffer(RenderTarget::KeptBackBuffer &p_kept) {
+	glDeleteFramebuffers(1, &p_kept.fbo);
+	p_kept.fbo = 0;
+	GLES3::Utilities::get_singleton()->texture_free_data(p_kept.texture);
+	p_kept.texture = 0;
 }
 
 RID TextureStorage::render_target_create() {
@@ -3738,6 +3750,84 @@ void TextureStorage::render_target_gen_back_buffer_mipmaps(RID p_render_target, 
 	glEnable(GL_BLEND); // 2D starts with blend enabled.
 
 	glBindFramebuffer(GL_FRAMEBUFFER, rt->backbuffer_fbo);
+}
+
+void TextureStorage::render_target_keep_back_buffer(RID p_render_target, const StringName &p_name) {
+	RenderTarget *rt = render_target_owner.get_or_null(p_render_target);
+	ERR_FAIL_NULL(rt);
+	ERR_FAIL_COND(rt->direct_to_screen);
+	ERR_FAIL_COND_MSG(rt->backbuffer_fbo == 0, "The back buffer is kept once it has been copied.");
+
+	RenderTarget::KeptBackBuffer *kept = rt->kept_back_buffers.getptr(p_name);
+	if (kept == nullptr) {
+		RenderTarget::KeptBackBuffer made;
+		glGenTextures(1, &made.texture);
+		glBindTexture(GL_TEXTURE_2D, made.texture);
+		glTexImage2D(GL_TEXTURE_2D, 0, rt->color_internal_format, rt->size.x, rt->size.y, 0, rt->color_format, rt->color_type, nullptr);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
+		glGenFramebuffers(1, &made.fbo);
+		glBindFramebuffer(GL_FRAMEBUFFER, made.fbo);
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, made.texture, 0);
+		GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+		if (status != GL_FRAMEBUFFER_COMPLETE) {
+			glDeleteFramebuffers(1, &made.fbo);
+			glDeleteTextures(1, &made.texture);
+			glBindFramebuffer(GL_FRAMEBUFFER, system_fbo);
+			ERR_FAIL_MSG("Cannot allocate a kept copy of the back buffer. Status: " + get_framebuffer_error(status));
+		}
+		GLES3::Utilities::get_singleton()->texture_allocated_data(made.texture, rt->size.x * rt->size.y * rt->color_format_size, "Kept back buffer color texture");
+		kept = &rt->kept_back_buffers.insert(p_name, made)->value;
+	}
+
+	// As the screen is copied into the back buffer.
+	glDisable(GL_BLEND);
+	glBindFramebuffer(GL_FRAMEBUFFER, kept->fbo);
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, rt->backbuffer);
+	GLES3::CopyEffects::get_singleton()->copy_to_and_from_rect(Rect2(0, 0, 1, 1));
+	glEnable(GL_BLEND); // 2D starts with blend enabled.
+}
+
+void TextureStorage::render_target_put_back_kept_back_buffer(RID p_render_target, const StringName &p_name, bool p_gen_mipmaps) {
+	RenderTarget *rt = render_target_owner.get_or_null(p_render_target);
+	ERR_FAIL_NULL(rt);
+	ERR_FAIL_COND(rt->direct_to_screen);
+	const RenderTarget::KeptBackBuffer *kept = rt->kept_back_buffers.getptr(p_name);
+	ERR_FAIL_NULL_MSG(kept, vformat("No copy of the back buffer is kept as \"%s\" in this render target.", p_name));
+
+	if (rt->backbuffer_fbo == 0) {
+		_create_render_target_backbuffer(rt);
+	}
+
+	glDisable(GL_BLEND);
+	glBindFramebuffer(GL_FRAMEBUFFER, rt->backbuffer_fbo);
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, kept->texture);
+	GLES3::CopyEffects::get_singleton()->copy_to_and_from_rect(Rect2(0, 0, 1, 1));
+
+	if (p_gen_mipmaps) {
+		GLES3::CopyEffects::get_singleton()->gaussian_blur(rt->backbuffer, rt->mipmap_count, Rect2i(Point2i(), rt->size), rt->size);
+		glBindFramebuffer(GL_FRAMEBUFFER, rt->backbuffer_fbo);
+	}
+
+	glEnable(GL_BLEND); // 2D starts with blend enabled.
+}
+
+void TextureStorage::render_target_free_kept_back_buffer(const StringName &p_name) {
+	for (const RID &owned : render_target_owner.get_owned_list()) {
+		RenderTarget *rt = render_target_owner.get_or_null(owned);
+		HashMap<StringName, RenderTarget::KeptBackBuffer>::Iterator kept = rt->kept_back_buffers.find(p_name);
+		if (kept) {
+			_free_kept_back_buffer(kept->value);
+			rt->kept_back_buffers.remove(kept);
+		}
+	}
 }
 
 #endif // GLES3_ENABLED

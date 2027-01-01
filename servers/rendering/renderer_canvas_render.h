@@ -353,6 +353,10 @@ public:
 			Rect2 rect;
 			Rect2 screen_rect;
 			bool full;
+			// The name the back buffer is kept as once copied, or, where put_back is set, the name of the kept copy put into
+			// the back buffer in place of copying the screen. Empty for neither.
+			StringName kept;
+			bool put_back = false;
 		};
 		CopyBackBuffer *copy_back_buffer = nullptr;
 
@@ -550,6 +554,8 @@ public:
 	virtual void update() = 0;
 
 	virtual void set_debug_redraw(bool p_enabled, double p_time, const Color &p_color) = 0;
+	// Frees the copies of the back buffer kept as p_name in every render target, once nothing keeps one by that name.
+	virtual void free_kept_back_buffer(const StringName &p_name) = 0;
 	virtual uint32_t get_pipeline_compilations(RSE::PipelineSource p_source) = 0;
 
 	RendererCanvasRender() {
